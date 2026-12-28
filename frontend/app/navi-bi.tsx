@@ -120,11 +120,11 @@ export default function Companion() {
     <ScrollView ref={scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
       <Text style={type.sub}>Phone preview · No aircraft or wristband connected</Text>
       {details && <Card style={styles.panel}>
-        <View style={styles.image}><Image source={require("../assets/images/navi-bi.png")} style={StyleSheet.absoluteFill} resizeMode="contain"
+        <View style={styles.image}><Image source={require("../assets/images/navi-bi.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"
           accessibilityLabel="NAVI-BI 3D design with a folding rotor above a smiling teal shell, a carry case and a wristband."/></View>
         <Text style={type.h3}>Your aerial companion</Text>
         <Text style={type.body}>{modelDescription}</Text>
-        <View style={[styles.image,{aspectRatio:1435/446}]}><Image source={require("../assets/images/navi-bi-fold.png")} style={StyleSheet.absoluteFill} resizeMode="contain"
+        <View style={[styles.image,{aspectRatio:1435/446}]}><Image source={require("../assets/images/navi-bi-fold.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"
           accessibilityLabel="The rotor folds like an umbrella and the mast retracts so NAVI-BI fits in the case."/></View>
         <Text style={type.sub}>Autodesk Fusion concept by Adole Faith. The preview uses this phone’s screen, speaker and supported vibration.</Text>
         <PillButton label="Back to companion" onPress={()=>{stop();setDetails(false);}} />
