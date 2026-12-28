@@ -1,247 +1,339 @@
-/* Navigate — mockup 07 "Find my way".
-   Destination input + quick chips, walking directions that never dead-end,
-   and a "Share where I am" safety pill. */
-import React, { useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
-  View, Text, TextInput, Pressable, ScrollView, Linking, Platform, Share,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform,
+  Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import Svg, { Circle, Path } from "react-native-svg";
 import * as Location from "expo-location";
 import { colors, font, radius, space, type } from "../theme";
-import { Card, IconChip, PillButton, ScreenHeader } from "../components/ui";
-import {
-  CompassIcon, HomeIcon, MapIcon, PillIcon, PinIcon, ShareIcon, WalkIcon,
-} from "../components/icons";
-import { getState, logEvent } from "../lib/store";
+import { ScreenHeader } from "../components/ui";
+import { isPlaceSearch, mapLink, takeDestination, prepareWalk, type MapsProvider } from "../lib/directions";
+import { getState, setState } from "../lib/store";
 import { speak } from "../lib/speech";
 
-const QUICK = [
-  { label: "Pharmacy", query: "pharmacy near me", icon: PillIcon },
-  { label: "Shop", query: "grocery shop near me", icon: MapIcon },
-  { label: "Bus stop", query: "bus stop near me", icon: PinIcon },
-  { label: "Park", query: "park near me", icon: CompassIcon },
-  { label: "Home", query: "home", icon: HomeIcon },
-];
+const providers: MapsProvider[] = Platform.OS === "ios"
+  ? ["Apple Maps", "Google Maps", "Yandex"]
+  : ["Google Maps", "Yandex"];
 
-async function getPosition(): Promise<Location.LocationObject | null> {
-  try {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted") return null;
-    return await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
-  } catch {
-    return null;
-  }
+const shortcuts = [
+  { title: "Home", icon: "home", fg: colors.terra, bg: colors.terraSoft, query: "home" },
+  { title: "Pharmacy", icon: "medkit", fg: "#087457", bg: "#D9F6EB", query: "Pharmacy near me" },
+  { title: "Bus stop", icon: "bus", fg: "#99510B", bg: "#FFF0CE", query: "Bus stop near me" },
+  { title: "Groceries", icon: "cart", fg: "#7A3EC6", bg: "#F1E7FF", query: "Grocery store near me" },
+  { title: "Park", icon: "leaf", fg: "#37691B", bg: "#E6F5D6", query: "Park near me" },
+  { title: "Hospital", icon: "business", fg: colors.red, bg: colors.redFaint, query: "Hospital near me" },
+] as const;
+
+const isHome = (s: string) => /^(?:my )?home[.!?]?$/i.test(s.trim());
+
+function RouteArt() {
+  return (
+    <Svg width={152} height={73} viewBox="0 0 152 73" style={styles.art} pointerEvents="none">
+      <Path d="M8 62 L42 21 L90 32 L113 0 M25 0 L66 56 L117 39 L152 55 M91 69 L121 26 L152 14" stroke="white" opacity={0.12} strokeWidth={7} fill="none" />
+      <Path d="M21 39 C47 -6 73 79 113 40" stroke="#BCF2F1" strokeWidth={3} strokeLinecap="round" strokeDasharray="4 7" fill="none" />
+      <Circle cx={21} cy={39} r={6} stroke="white" strokeWidth={3} fill="#89E3E1" />
+      <Path d="M113 42 Q98 29 98 20 A15 15 0 1 1 128 20 Q128 29 113 42" fill="#FFF" />
+      <Circle cx={113} cy={20} r={6} fill={colors.terra} />
+    </Svg>
+  );
 }
 
-export default function NavigateScreen() {
-  const [dest, setDest] = useState("");
-  const [active, setActive] = useState<string | null>(null);
+function ShareLocation() {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [fallback, setFallback] = useState("");
+  const request = useRef(0);
 
-  const destination = () => dest.trim() || active || "";
+  useFocusEffect(useCallback(() => {
+    setBusy(false);
+    setError("");
+    setFallback("");
+    return () => { request.current++; };
+  }, []));
 
-  async function walkMeThere() {
-    const where = destination();
-    if (!where) {
-      speak("Tell me where you'd like to go — or pick one of the buttons, like pharmacy or shop.");
-      return;
-    }
+  async function share() {
     if (busy) return;
+    const token = ++request.current;
     setBusy(true);
-    const q = encodeURIComponent(where);
+    setError("");
+    setFallback("");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pin = "";
     try {
-      const pos = await getPosition();
-      const url = pos
-        ? `https://www.google.com/maps/dir/?api=1&origin=${pos.coords.latitude},${pos.coords.longitude}&destination=${q}&travelmode=walking`
-        : `https://www.google.com/maps/search/${q}`;
-      await Linking.openURL(url);
-      speak(
-        pos
-          ? `Let's go — I've opened your walking route to ${where}.`
-          : `I couldn't find your exact spot, but I've opened the map search for ${where}. The map will guide you from here.`
-      );
-      logEvent("navigate", where);
-    } catch {
-      // Never dead-end: plain map search always works.
-      try { await Linking.openURL(`https://www.google.com/maps/search/${q}`); } catch {}
-      speak(`I've opened the map search for ${where}. The map will guide you from here.`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function yandexMaps() {
-    const where = destination();
-    if (!where) {
-      speak("Tell me where you'd like to go first.");
-      return;
-    }
-    const q = encodeURIComponent(where);
-    try {
-      const pos = await getPosition();
-      const url = pos
-        ? `https://yandex.com/maps/?rtext=${pos.coords.latitude},${pos.coords.longitude}~${q}&rtt=pd`
-        : `https://yandex.com/maps/?text=${q}`;
-      await Linking.openURL(url);
-      speak(`Let's go — I've opened Yandex Maps for ${where}.`);
-    } catch {
-      try { await Linking.openURL(`https://yandex.com/maps/?text=${q}`); } catch {}
-      speak(`I've opened Yandex Maps for ${where}.`);
-    }
-  }
-
-  async function shareWhereIAm() {
-    const pos = await getPosition();
-    const pin = pos
-      ? `https://www.google.com/maps/search/?api=1&query=${pos.coords.latitude},${pos.coords.longitude}`
-      : null;
-    const name = getState().profile.name || "I";
-    const message = pin
-      ? `${name === "I" ? "I am" : `This is ${name}. I am`} here: ${pin}`
-      : `${name === "I" ? "I" : `This is ${name}. I`} need you to check on me — my phone couldn't find my location.`;
-    const contact = getState().contacts[0];
-    try {
-      if (contact?.phone) {
-        const sep = Platform.OS === "ios" ? "&" : "?";
-        await Linking.openURL(`sms:${contact.phone}${sep}body=${encodeURIComponent(message)}`);
-        speak(`I've prepared a message for ${contact.name} with your location. Just press send.`);
-      } else {
-        await Share.share({ message });
-        speak("I've opened sharing so you can send your location to someone you trust.");
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (request.current !== token) return;
+      if (!permission.granted) {
+        setError("To share a pin, allow location access in Settings. You can still open directions.");
+        return;
       }
-      logEvent("location_shared", contact?.name);
-    } catch {
-      speak("I couldn't open the message just now. Please try again.");
+      const position = await Promise.race([
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 15000); }),
+      ]);
+      if (request.current !== token) return;
+      if (!position) {
+        setError("Location timed out. Check your GPS and try again.");
+        return;
+      }
+      const { latitude, longitude } = position.coords;
+      pin = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
+      // Use the system chooser. Never preselect a contact, send an SMS, or
+      // retain the coordinates in the user's activity history.
+      await Share.share({ message: `My approximate location is ${pin}` });
+    } catch (e) {
+      if (request.current !== token || (e instanceof Error && e.name === "AbortError")) return;
+      setError(pin ? "Sharing is unavailable. You can copy this link instead." : "Location is unavailable. Turn on location services and try again.");
+      setFallback(pin);
+    } finally {
+      clearTimeout(timer);
+      if (request.current === token) setBusy(false);
     }
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top", "bottom"]}>
-      <ScreenHeader
-        title="Where to?"
-        onBack={() => router.back()}
-        right={
-          <IconChip bg={colors.greenSoft}>
-            <CompassIcon color={colors.green} />
-          </IconChip>
-        }
-      />
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 28, gap: 12 }}
-        keyboardShouldPersistTaps="handled"
+    <View>
+      <Pressable
+        accessibilityRole="button" accessibilityState={{ busy }}
+        onPress={busy ? () => { request.current++; setBusy(false); } : share}
+        style={({ pressed }) => [styles.share, pressed && styles.pressed]}
       >
-        {/* Destination input */}
-        <Card style={{ padding: 8 }}>
-          <TextInput
-            value={dest}
-            onChangeText={(t) => { setDest(t); setActive(null); }}
-            placeholder="Where would you like to go?"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="Where would you like to go?"
-            returnKeyType="go"
-            onSubmitEditing={walkMeThere}
-            style={{
-              height: 54,
-              paddingHorizontal: 14,
-              fontFamily: font.body,
-              fontSize: 18,
-              color: colors.ink,
-            }}
-          />
-        </Card>
-
-        {/* Quick chips */}
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {QUICK.map(({ label, query, icon: Icon }) => {
-            const selected = active === query;
-            return (
-              <Pressable
-                key={label}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => {
-                  setActive(query);
-                  setDest("");
-                  speak(label);
-                }}
-                style={({ pressed }) => ({
-                  height: 44,
-                  paddingHorizontal: 14,
-                  borderRadius: 22,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  backgroundColor: selected ? colors.greenSoft : colors.card,
-                  borderWidth: selected ? 2 : 1.5,
-                  borderColor: selected ? colors.green : colors.fieldBorder,
-                  opacity: pressed ? 0.85 : 1,
-                })}
-              >
-                <Icon size={18} color={selected ? colors.greenDeep : colors.ink} />
-                <Text style={{ fontFamily: font.bodyBold, fontSize: 15, color: colors.ink }}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        {busy ? <ActivityIndicator color={colors.terra} /> : <Ionicons name="share-social-outline" size={24} color={colors.terra} />}
+        <View style={{ flex: 1 }}>
+          <Text style={type.bodyBold}>{busy ? "Finding your location…" : "Share my location"}</Text>
+          <Text style={type.sub}>{busy ? "Tap to cancel" : "Choose who gets a one-time map pin."}</Text>
         </View>
+        <Ionicons name={busy ? "close" : "chevron-forward"} size={20} color={colors.muted} />
+      </Pressable>
+      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+      {!!fallback && <Text selectable style={type.body}>{fallback}</Text>}
+    </View>
+  );
+}
 
-        <PillButton
-          label={busy ? "Opening the map…" : "Walk me there"}
-          kind="primary"
-          icon={<WalkIcon color={colors.white} size={22} />}
-          onPress={walkMeThere}
-        />
-        <PillButton
-          label="Yandex Maps"
-          kind="soft"
-          height={54}
-          icon={<MapIcon color={colors.ink} size={20} />}
-          onPress={yandexMaps}
-        />
+export default function NavigateScreen() {
+  const [home, setHome] = useState(getState().profile.homeAddress ?? "");
+  const [dest, setDest] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [provider, setProvider] = useState<MapsProvider>(providers[0]);
+  const [message, setMessage] = useState("");
+  const [opening, setOpening] = useState(false);
+  const field = useRef<TextInput>(null);
+  const scroll = useRef<ScrollView>(null);
 
-        {/* Reassurance card — the mockup's step-by-step promise */}
-        <View
-          style={{
-            padding: 16,
-            borderRadius: radius.card,
-            backgroundColor: colors.green,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 14,
-          }}
-        >
-          <IconChip bg={colors.white} size={56}>
-            <WalkIcon color={colors.green} size={30} />
-          </IconChip>
-          <View style={{ flexShrink: 1 }}>
-            <Text
-              style={{ fontFamily: font.bodyBold, fontSize: 19, lineHeight: 25, color: colors.white }}
-            >
-              I'll walk with you, step by step
-            </Text>
-            <Text
-              style={{ fontFamily: font.body, fontSize: 15, lineHeight: 20, color: colors.white, opacity: 0.9 }}
-            >
-              The map speaks every turn out loud. Take your time — there's no rush.
+  useFocusEffect(useCallback(() => {
+    const destination = takeDestination();
+    if (destination === null) return;
+    const address = getState().profile.homeAddress ?? "";
+    setDest(isHome(destination) ? address : destination.trim());
+    setEditing(isHome(destination) && !address);
+    setDraft(address);
+    setMessage("");
+    scroll.current?.scrollTo({ y: 0 });
+  }, []));
+
+  function editHome() {
+    setDraft(home);
+    setEditing(true);
+    setMessage("");
+    scroll.current?.scrollTo({ y: 0 });
+  }
+
+  function saveHome(value: string | null) {
+    const address = value?.trim() ?? "";
+    if (value !== null && (!address || isHome(address) || isPlaceSearch(address))) {
+      setMessage("Enter a specific address, including your town or city.");
+      return;
+    }
+    setState((s) => ({ profile: { ...s.profile, homeAddress: address || undefined } }));
+    setHome(address);
+    setDest(address);
+    setEditing(false);
+    setMessage("");
+    Keyboard.dismiss();
+    speak(address ? "Home saved on this phone." : "Home removed.");
+  }
+
+  const search = isPlaceSearch(dest);
+  async function openMaps(preview = false) {
+    if (opening) return;
+    if (isHome(dest)) {
+      if (!home) return editHome();
+      setDest(home);
+      setMessage("");
+      return;
+    }
+    if (!dest.trim()) {
+      field.current?.focus();
+      setMessage("Enter a destination or choose a shortcut below.");
+      scroll.current?.scrollTo({ y: 0 });
+      return;
+    }
+    Keyboard.dismiss();
+    if (preview) {
+      prepareWalk(dest.trim(), provider);
+      router.push("/walk");
+      return;
+    }
+    setOpening(true);
+    setMessage("");
+    try {
+      await Linking.openURL(mapLink(provider, dest));
+    } catch {
+      setMessage(`Couldn’t open ${provider}. Choose another map or check your internet connection.`);
+      scroll.current?.scrollTo({ y: 0 });
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  const action = opening ? "Opening…" : isHome(dest) ? (home ? "Show home address" : "Set home address")
+    : search ? "Find places" : "Walking directions";
+
+  return (
+    <SafeAreaView style={styles.screen} edges={["top"]}>
+      <ScreenHeader title="Navigate" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <View style={styles.hero}>
+            <RouteArt />
+            <Text style={styles.heading}>{editing ? "Home" : "Where to?"}</Text>
+            <View style={styles.field}>
+              <Ionicons name={editing ? "home-outline" : "location-outline"} color={colors.terra} size={24} />
+              <TextInput
+                ref={field}
+                accessibilityLabel={editing ? "Home address" : "Destination"}
+                placeholder={editing ? "Street, city" : "Place or address"}
+                placeholderTextColor={colors.muted}
+                value={editing ? draft : dest}
+                onChangeText={(text) => { setMessage(""); if (editing) setDraft(text); else setDest(text); }}
+                onSubmitEditing={() => editing ? saveHome(draft) : openMaps(true)}
+                autoCapitalize="words"
+                returnKeyType={editing ? "done" : "go"}
+                style={styles.input}
+              />
+              {!!(editing ? draft : dest) && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear text" style={styles.clear}
+                  onPress={() => { if (editing) setDraft(""); else setDest(""); setMessage(""); field.current?.focus(); }}>
+                  <Ionicons name="close-circle" color={colors.muted} size={22} />
+                </Pressable>
+              )}
+            </View>
+            <Text style={styles.caption}>
+              {editing ? "Saved on this device. Anyone using this profile can see the address."
+                : "Preview your walk here or open a map app."}
             </Text>
           </View>
-        </View>
-
-        <PillButton
-          label="Share where I am"
-          kind="red"
-          height={54}
-          icon={<ShareIcon color={colors.white} size={20} />}
-          onPress={shareWhereIAm}
-        />
-        <Text style={[type.sub, { textAlign: "center" }]}>
-          Sends a map pin of your spot to your helper.
-        </Text>
-      </ScrollView>
+          {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
+          {editing ? (
+            <>
+              <Pressable accessibilityRole="button" onPress={() => saveHome(draft)} style={styles.action}>
+                <Text style={type.button}>Save home</Text>
+              </Pressable>
+              {!!home && <Pressable accessibilityRole="button" onPress={() => saveHome(null)} style={styles.link}>
+                <Text style={[type.bodyBold, { color: colors.red }]}>Remove saved home</Text>
+              </Pressable>}
+              <Pressable accessibilityRole="button" onPress={() => { setEditing(false); setMessage(""); }} style={styles.link}>
+                <Text style={type.bodyBold}>Cancel</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <View style={styles.headingRow}>
+                <Text style={styles.section}>Quick places</Text>
+                {!!home && <Pressable accessibilityRole="button" onPress={editHome} style={styles.link}>
+                  <Text style={[type.bodyBold, { color: colors.terra }]}>Edit home</Text>
+                </Pressable>}
+              </View>
+              <View style={styles.grid}>
+                {shortcuts.map(({ title, query, icon, fg, bg }) => {
+                  const value = query === "home" ? home : query;
+                  const selected = !!value && (dest.trim().toLowerCase() === value.toLowerCase() ||
+                    (query !== "home" && dest.trim().toLowerCase() === title.toLowerCase()));
+                  return (
+                    <Pressable
+                      key={title} accessibilityRole="button" accessibilityState={{ selected }}
+                      accessibilityLabel={query === "home" && !home ? "Set home address" : title}
+                      onPress={() => {
+                        if (!value) return editHome();
+                        setDest(value); setMessage(""); Keyboard.dismiss(); speak(title);
+                      }}
+                      style={({ pressed }) => [styles.place, selected && styles.selected, pressed && styles.pressed]}
+                    >
+                      <View style={[styles.chip, { backgroundColor: bg }]}>
+                        <Ionicons name={icon} size={22} color={fg} />
+                      </View>
+                      <Text style={styles.placeLabel}>{title}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
+                onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+                <Ionicons name="footsteps" size={23} color={colors.white} />
+                <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
+                <Ionicons name="arrow-forward" color={colors.white} size={20} />
+              </Pressable>
+              <Text style={styles.section}>Open with</Text>
+              <View style={styles.providers}>
+                {providers.map(name => (
+                  <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: provider === name }}
+                    onPress={() => { setProvider(name); setMessage(""); }}
+                    style={[styles.provider, name === provider && styles.selected]}>
+                    <Text style={[styles.placeLabel, name === provider && { color: colors.terraDeep }]}>{name}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={action} accessibilityState={{ busy: opening }} disabled={opening}
+                onPress={() => openMaps()} style={({ pressed }) => [styles.action, styles.external, pressed && styles.pressed]}>
+                <Ionicons name={search ? "search" : "walk"} size={23} color={colors.terraDeep} />
+                <Text style={[type.button, { flexShrink: 1, color: colors.terraDeep }]}>{action}</Text>
+                <Ionicons name="open-outline" color={colors.terraDeep} size={20} />
+              </Pressable>
+              <ShareLocation />
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  body: { paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: 28, gap: 12, maxWidth: 620, width: "100%", alignSelf: "center" },
+  hero: { borderRadius: radius.card, padding: 18, backgroundColor: colors.terra, gap: 12, overflow: "hidden" },
+  art: { position: "absolute", right: 0, top: 0 },
+  heading: { ...type.h2, color: colors.white, alignSelf: "flex-start", backgroundColor: colors.terra },
+  field: { backgroundColor: colors.card, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12 },
+  input: { ...type.body, flex: 1, minHeight: 55, paddingRight: 6 },
+  clear: { minHeight: 48, minWidth: 44, alignItems: "center", justifyContent: "center" },
+  caption: { ...type.sub, color: colors.white },
+  headingRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" },
+  section: { fontFamily: font.bodyBold, color: colors.ink, fontSize: 19, marginTop: 6 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
+  place: {
+    flexBasis: "30%", flexGrow: 1, alignItems: "center", gap: 6, paddingVertical: 11,
+    backgroundColor: colors.card, borderRadius: radius.chip, borderWidth: 1.5, borderColor: colors.cardBorder,
+  },
+  placeLabel: { fontFamily: font.bodyBold, fontSize: 15, color: colors.ink, textAlign: "center" },
+  chip: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  providers: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  provider: {
+    borderRadius: 14, flexGrow: 1, flexBasis: 87, minHeight: 48, paddingVertical: 8, paddingHorizontal: 6,
+    justifyContent: "center", borderWidth: 1.5, borderColor: colors.cardBorder, backgroundColor: colors.card,
+  },
+  selected: { borderColor: colors.terra, backgroundColor: colors.terraFaintBg },
+  action: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: colors.terra,
+    borderRadius: 18, minHeight: 56, padding: 12,
+  },
+  external: { backgroundColor: colors.terraFaintBg, borderWidth: 1, borderColor: colors.fieldBorder },
+  share: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.chip, backgroundColor: colors.card, padding: 15 },
+  link: { alignItems: "center", justifyContent: "center", minHeight: 44 },
+  pressed: { opacity: 0.75 },
+  error: { ...type.body, color: colors.red, paddingVertical: 6 },
+});

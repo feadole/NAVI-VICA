@@ -1,253 +1,246 @@
-/* Medicines — mockup 08 "My medicines".
-   Daily progress, medicine rows with taken state, add-with-alarm card. */
-import React, { useEffect, useState } from "react";
-import { View, Text, TextInput, Pressable, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { colors, font, radius, space, type } from "../theme";
-import { Card, IconChip, PillButton, ScreenHeader, SectionLabel } from "../components/ui";
-import { AlarmIcon, CheckIcon, MinusIcon, PlusIcon, XIcon } from "../components/icons";
-import { Medicine, getState, setState, subscribe, uid, logEvent } from "../lib/store";
+import React, { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import {
-  scheduleMedicine, cancelMedicine, markTaken, requestAlarmPermission,
-} from "../lib/alarms";
+  AppState, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { router, useFocusEffect } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { colors, font, radius, space, type } from "../theme";
+import { Card, IconChip, ScreenHeader, SectionLabel } from "../components/ui";
+import { Medicine, getState, setState, subscribe, uid, logEvent, refreshMedicines } from "../lib/store";
+import { scheduleMedicine, cancelMedicine, markTaken, checkReminders, ReminderStatus } from "../lib/alarms";
 import { speak } from "../lib/speech";
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-const fmt = (h: number, m: number) => `${pad2(h)}:${pad2(m)}`;
+const pad = (n: number) => String(n).padStart(2, "0");
+const time = (med: Medicine) => pad(med.hour) + ":" + pad(med.minute);
 
-function Stepper({ value, onChange, max, step = 1, label }: {
-  value: number; onChange: (v: number) => void; max: number; step?: number; label: string;
+function Action({ label, onPress, disabled, hint, color = colors.terra }: {
+  label: string; onPress: () => void; disabled?: boolean; hint?: string; color?: string;
 }) {
-  const bump = (dir: 1 | -1) =>
-    onChange((((value + dir * step) % (max + 1)) + max + 1) % (max + 1));
-  const btn = (dir: 1 | -1, what: string, Icon: typeof PlusIcon) => (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${what} ${label}`}
-      onPress={() => bump(dir)}
-      style={({ pressed }) => ({
-        width: 44, height: 44, borderRadius: 22,
-        backgroundColor: colors.terraFaintBg,
-        alignItems: "center", justifyContent: "center",
-        opacity: pressed ? 0.8 : 1,
-      })}
-    >
-      <Icon color={colors.terraDeep} size={22} />
-    </Pressable>
-  );
   return (
-    <View style={{ alignItems: "center", gap: 6 }}>
-      {btn(1, "Increase", PlusIcon)}
-      <Text style={{ fontFamily: font.heading, fontSize: 26, color: colors.ink }}>
-        {pad2(value)}
-      </Text>
-      {btn(-1, "Decrease", MinusIcon)}
-    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={hint || label} disabled={disabled}
+      style={({ pressed }) => [styles.action, { backgroundColor: color, opacity: disabled || pressed ? .65 : 1 }]}
+      onPress={onPress}>
+      <Text style={styles.actionText}>{label}</Text>
+    </Pressable>
   );
 }
 
 export default function MedsScreen() {
-  const [meds, setMeds] = useState<Medicine[]>(getState().medicines);
+  const { medicines } = useSyncExternalStore(subscribe, getState);
+  const { fontScale } = useWindowDimensions();
+  const clockSize = { width: Math.max(54, 40 * fontScale) };
   const [name, setName] = useState("");
-  const [hour, setHour] = useState(20);
-  const [minute, setMinute] = useState(30);
+  const [hour, setHour] = useState("08");
+  const [minute, setMinute] = useState("00");
+  const [status, setStatus] = useState<ReminderStatus>();
+  const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<string>();
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const scroll = useRef<ScrollView>(null);
+  const version = useRef(0);
 
-  useEffect(() => {
-    // New day → clear yesterday's "taken" ticks.
-    const today = new Date().toDateString();
-    const stale = getState().medicines.some(
-      (m) => m.takenToday && (!m.lastTaken || new Date(m.lastTaken).toDateString() !== today)
-    );
-    if (stale) {
-      setState((s) => ({
-        medicines: s.medicines.map((m) =>
-          m.takenToday && (!m.lastTaken || new Date(m.lastTaken).toDateString() !== today)
-            ? { ...m, takenToday: false }
-            : m
-        ),
-      }));
-    }
-    setMeds(getState().medicines);
-    return subscribe((s) => setMeds(s.medicines));
+  const refresh = useCallback(async () => {
+    const current = ++version.current;
+    const result = await checkReminders();
+    if (version.current === current) setStatus(result);
+    return result;
   }, []);
 
-  const taken = meds.filter((m) => m.takenToday).length;
+  useFocusEffect(useCallback(() => {
+    function resume() {
+      refreshMedicines();
+      setMessage("");
+      void refresh();
+    }
+    resume();
+    const listener = AppState.addEventListener("change", state => {
+      if (state === "active") resume();
+    });
+    return () => listener.remove();
+  }, [refresh]));
 
-  async function addMedicine() {
+  const meds = [...medicines].sort((a, b) => a.hour * 60 + a.minute - b.hour * 60 - b.minute);
+  const taken = meds.filter(m => m.takenToday).length;
+  const listOnly = status?.access === "unsupported" || status?.access === "denied";
+  const canRetry = status && !listOnly;
+
+  function report(text: string) {
+    setMessage(text);
+    scroll.current?.scrollTo({ y: 0 });
+    speak(text);
+  }
+
+  async function save(med: Medicine, isNew: boolean) {
+    if (busy) return;
+    Keyboard.dismiss();
+    setBusy(true);
+    const id = listOnly ? null : await scheduleMedicine(med);
+    const saved = { ...med, notificationId: id || med.notificationId };
+    setState(s => ({
+      medicines: isNew ? [...s.medicines, saved]
+        : s.medicines.map(m => m.id === med.id ? { ...m, notificationId: saved.notificationId } : m),
+    }));
+    if (isNew) {
+      logEvent("med_added", med.name);
+      setName("");
+    }
+    const result = await refresh();
+    setBusy(false);
+    const prefix = isNew ? med.name + " saved. " : "";
+    if (id && result.scheduled.has(id)) report(prefix + "Daily alert set for " + time(med) + ".");
+    else if (id || result.access === "unknown") report(prefix + "Couldn’t verify the alert. Check your notification settings.");
+    else report(prefix + (listOnly ? "No alert set." : "Couldn’t set the alert. Check notification permissions."));
+  }
+
+  function addMedicine() {
     const trimmed = name.trim();
-    if (!trimmed) {
-      speak("Tell me the medicine's name first — you can type it in the box.");
+    if (!trimmed) return setError("Enter a medicine name.");
+    if (!/^\d{1,2}$/.test(hour) || +hour > 23 || !/^\d{1,2}$/.test(minute) || +minute > 59) {
+      return setError("Enter an hour from 00 to 23 and minutes from 00 to 59.");
+    }
+    if (meds.some(m => m.name.toLowerCase() === trimmed.toLowerCase() && m.hour === +hour && m.minute === +minute)) {
+      return setError("This medicine is already on your list at that time.");
+    }
+    setError("");
+    void save({ id: uid(), name: trimmed, hour: +hour, minute: +minute, takenToday: false }, true);
+  }
+
+  async function remove(med: Medicine) {
+    setBusy(true);
+    const cancelled = await cancelMedicine(med);
+    setBusy(false);
+    setRemoving(undefined);
+    if (!cancelled) {
+      report("Couldn’t cancel the alert. The medicine is still on your list.");
       return;
     }
-    await requestAlarmPermission();
-    const med: Medicine = { id: uid(), name: trimmed, hour, minute, takenToday: false };
-    const notificationId = await scheduleMedicine(med);
-    setState((s) => ({
-      medicines: [...s.medicines, { ...med, notificationId: notificationId ?? undefined }],
-    }));
-    logEvent("med_added", trimmed);
-    setName("");
-    speak(
-      `I'll remind you about ${trimmed} every day at ${fmt(hour, minute)}, even when the phone is locked.`
-    );
-  }
-
-  async function removeMedicine(med: Medicine) {
-    await cancelMedicine(med);
-    setState((s) => ({ medicines: s.medicines.filter((m) => m.id !== med.id) }));
+    setState(s => ({ medicines: s.medicines.filter(m => m.id !== med.id) }));
     logEvent("med_removed", med.name);
-    speak(`Okay, I've removed ${med.name}.`);
-  }
-
-  function take(med: Medicine) {
-    markTaken(med.id);
-    speak(`Well done — ${med.name} marked as taken.`);
+    report(med.name + " removed.");
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top", "bottom"]}>
-      <ScreenHeader
-        title="My medicines"
-        onBack={() => router.back()}
-        right={
-          <IconChip bg={colors.amberSoft}>
-            <AlarmIcon color={colors.amber} />
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <ScreenHeader title="My medicines" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled">
+        <View style={styles.summary}>
+          <IconChip bg={colors.card} size={52}>
+            <Ionicons name="medkit" color={colors.amber} size={26} />
           </IconChip>
-        }
-      />
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: space.screen, paddingBottom: 28, gap: 14 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Progress card */}
-        <View
-          style={{
-            padding: 18, borderRadius: radius.tile, backgroundColor: colors.amberSoft,
-            flexDirection: "row", alignItems: "center", gap: 14,
-          }}
-        >
-          <IconChip bg={colors.card} size={56}>
-            <AlarmIcon color={colors.amber} size={30} />
-          </IconChip>
-          <View style={{ flexShrink: 1 }}>
-            <Text style={{ fontFamily: font.heading, fontSize: 26, color: colors.ink }}>
-              {taken} of {meds.length} taken today
-            </Text>
-            <Text style={{ fontFamily: font.body, fontSize: 15, color: colors.amberDeep }}>
-              {meds.length === 0
-                ? "Add your first medicine below."
-                : taken === meds.length
-                  ? "All done — lovely."
-                  : "I'll remind you when it's time."}
-            </Text>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={styles.title}>{meds.length ? taken + " of " + meds.length + " taken today" : "Your daily list"}</Text>
+            {meds.length ? (
+              <View style={styles.track}>
+                <View style={[styles.progress, { width: `${100 * taken / meds.length}%` }]} />
+              </View>
+            ) : <Text style={type.body}>Add a medicine and the time you take it.</Text>}
           </View>
         </View>
 
-        {meds.length > 0 ? <SectionLabel>Every day</SectionLabel> : null}
+        {message ? <Text accessibilityLiveRegion="polite" style={type.bodyBold}>{message}</Text> : null}
+        {status?.access === "unsupported" && (
+          <Text style={type.body}>Alerts require the iOS or Android app.</Text>
+        )}
+        {status?.access === "denied" && (
+          <Card style={styles.panel}>
+            <Text style={type.body}>Notifications are off. Allow notifications in phone settings, then check each alert here.</Text>
+            <Action label="Open settings" onPress={() => Linking.openSettings().catch(() => report("Open your phone settings to allow notifications."))} />
+          </Card>
+        )}
 
-        {/* Medicine rows */}
-        {meds.map((med) => (
-          <View
-            key={med.id}
-            style={{
-              flexDirection: "row", alignItems: "center", gap: 12,
-              paddingVertical: 12, paddingHorizontal: 14,
-              borderRadius: 20, backgroundColor: colors.card,
-              borderWidth: 1.5, borderColor: colors.cardBorder,
-              opacity: med.takenToday ? 0.6 : 1,
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: font.heading, fontSize: 24, minWidth: 72,
-                color: med.takenToday ? colors.muted : colors.ink,
-              }}
-            >
-              {fmt(med.hour, med.minute)}
-            </Text>
-            <View style={{ flexGrow: 1, flexShrink: 1 }}>
-              <Text style={{ fontFamily: font.bodyBold, fontSize: 17, color: colors.ink }}>
-                {med.name}
-              </Text>
-              {med.takenToday && med.lastTaken ? (
-                <Text style={{ fontFamily: font.bodyBold, fontSize: 14, color: colors.green }}>
-                  Taken at{" "}
-                  {fmt(new Date(med.lastTaken).getHours(), new Date(med.lastTaken).getMinutes())}
-                </Text>
-              ) : null}
-            </View>
-            {med.takenToday ? (
-              <IconChip bg={colors.greenSoft} size={44}>
-                <CheckIcon color={colors.green} size={22} />
-              </IconChip>
-            ) : (
-              <PillButton
-                label="Mark taken"
-                kind="green"
-                height={44}
-                onPress={() => take(med)}
-                style={{ paddingHorizontal: 14 }}
-              />
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${med.name}`}
-              onPress={() => removeMedicine(med)}
-              style={({ pressed }) => ({
-                width: 44, height: 44, borderRadius: 22,
-                alignItems: "center", justifyContent: "center",
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <XIcon color={colors.faint} size={20} />
-            </Pressable>
-          </View>
-        ))}
+        {meds.map(med => {
+          const scheduled = !!med.notificationId && status?.scheduled.has(med.notificationId);
+          const alert = !status ? "Checking alert…" : scheduled ? "Daily alert set"
+            : med.notificationId && status.access === "unknown" ? "Alert unverified" : "No active alert";
+          return (
+            <Card key={med.id} style={styles.panel}>
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.title}>{med.name}</Text>
+                  <Text style={[type.body, { color: scheduled ? colors.greenDeep : colors.amberDeep }]}>
+                    {time(med)} · {alert}
+                  </Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + med.name}
+                  disabled={busy} onPress={() => setRemoving(med.id)} style={styles.iconButton}>
+                  <Ionicons name="trash-outline" size={22} color={colors.red} />
+                </Pressable>
+              </View>
+              {removing === med.id ? (
+                <>
+                  <Text style={type.body}>Remove this medicine and its reminders?</Text>
+                  <View style={styles.actions}>
+                    <Action label="Cancel" disabled={busy} onPress={() => setRemoving(undefined)} />
+                    <Action label="Remove" color={colors.red} disabled={busy} onPress={() => remove(med)} />
+                  </View>
+                </>
+              ) : (
+                <View style={styles.actions}>
+                  {med.takenToday && med.lastTaken ? (
+                    <View style={styles.taken}>
+                      <Ionicons name="checkmark-circle" size={22} color={colors.green} />
+                      <Text style={styles.checked}>Taken at {pad(new Date(med.lastTaken).getHours())}:{pad(new Date(med.lastTaken).getMinutes())}</Text>
+                    </View>
+                  ) : (
+                    <Action label="Mark taken" hint={"Mark " + med.name + " at " + time(med) + " taken"}
+                      color={colors.green} disabled={busy} onPress={() => {
+                        setMessage("");
+                        if (markTaken(med.id)) speak(med.name + " marked as taken.");
+                      }} />
+                  )}
+                  {canRetry && !scheduled && (
+                    <Action label="Set alert" hint={"Set daily alert for " + med.name + " at " + time(med)}
+                      disabled={busy} onPress={() => save(med, false)} />
+                  )}
+                </View>
+              )}
+            </Card>
+          );
+        })}
 
-        {/* Add a medicine */}
-        <Card style={{ padding: 18, gap: 14 }}>
+        <Card style={styles.panel}>
           <SectionLabel>Add a medicine</SectionLabel>
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="Medicine name, like Vitamin D"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="Medicine name"
-            style={{
-              height: 54, paddingHorizontal: 16,
-              borderRadius: 27, borderWidth: 1.5, borderColor: colors.fieldBorder,
-              backgroundColor: colors.bg,
-              fontFamily: font.body, fontSize: 17, color: colors.ink,
-            }}
-          />
-          <View
-            style={{
-              flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18,
-            }}
-          >
-            <Stepper value={hour} onChange={setHour} max={23} label="hour" />
-            <Text style={{ fontFamily: font.heading, fontSize: 26, color: colors.ink }}>:</Text>
-            <Stepper value={minute} onChange={setMinute} max={59} step={5} label="minutes" />
-            <View style={{ alignItems: "center", marginLeft: 8 }}>
-              <Text style={{ fontFamily: font.heading, fontSize: 26, color: colors.terraDeep }}>
-                {fmt(hour, minute)}
-              </Text>
-              <Text style={type.sub}>every day</Text>
+          <TextInput value={name} onChangeText={setName} placeholder="Medicine name"
+            placeholderTextColor={colors.faint} accessibilityLabel="Medicine name"
+            editable={!busy} maxLength={100} style={styles.field} />
+          <View style={styles.times}>
+            <Text style={[type.bodyBold, { flexShrink: 1 }]}>Daily time{"\n"}<Text style={type.sub}>24-hour clock</Text></Text>
+            <View style={styles.row}>
+              <TextInput accessibilityLabel="Hour, 0 to 23" keyboardType="number-pad" maxLength={2}
+                value={hour} onChangeText={setHour} editable={!busy} selectTextOnFocus style={[styles.clock, clockSize]} />
+              <Text style={styles.title}>:</Text>
+              <TextInput accessibilityLabel="Minutes, 0 to 59" keyboardType="number-pad" maxLength={2}
+                value={minute} onChangeText={setMinute} editable={!busy} selectTextOnFocus style={[styles.clock, clockSize]} />
             </View>
           </View>
-          <PillButton
-            label="Add with alarm"
-            kind="primary"
-            icon={<PlusIcon color={colors.white} size={22} />}
-            onPress={addMedicine}
-          />
+          {error ? <Text accessibilityRole="alert" style={[type.body, { color: colors.red }]}>{error}</Text> : null}
+          <Action label={busy ? "Please wait…" : listOnly ? "Save medicine" : "Save with alert"}
+            disabled={busy || !status} onPress={addMedicine} />
         </Card>
-
-        <Text style={[type.sub, { textAlign: "center" }]}>
-          Or say: "Hey VICA, remind me at 9 pm"
-        </Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingHorizontal: space.screen, paddingTop: 10, paddingBottom: 28, gap: 14 },
+  summary: { backgroundColor: colors.amberSoft, borderRadius: radius.card, flexDirection: "row", alignItems: "center", gap: 14, padding: 18 },
+  track: { height: 7, borderRadius: 4, backgroundColor: colors.card, overflow: "hidden" },
+  progress: { backgroundColor: colors.green, height: 7, borderRadius: 4 },
+  title: { fontFamily: font.heading, fontSize: 21, color: colors.ink },
+  panel: { padding: 16, gap: 14 },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
+  action: { flexGrow: 1, minHeight: 50, borderRadius: 25, padding: 12, justifyContent: "center" },
+  actionText: { fontFamily: font.bodyBold, color: colors.white, fontSize: 17, textAlign: "center" },
+  taken: { flexDirection: "row", gap: 6, alignItems: "center" },
+  checked: { ...type.bodyBold, flexShrink: 1, color: colors.greenDeep },
+  field: { ...type.body, minHeight: 54, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.fieldBorder },
+  times: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
+  clock: { fontFamily: font.heading, fontSize: 23, color: colors.terraDeep, textAlign: "center", minHeight: 54, paddingVertical: 8, borderRadius: 14, backgroundColor: colors.terraFaintBg },
+});

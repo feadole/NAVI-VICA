@@ -1,359 +1,129 @@
-/* Settings — mockup 05. Voice speed, text size, language, needs,
-   people, bracelet, and a gentle start-over. Every change persists
-   immediately and VICA confirms the important ones out loud. */
-import React, { useEffect, useState } from "react";
-import {
-  View, Text, ScrollView, TextInput, Pressable, Alert, StyleSheet,
-} from "react-native";
+import React, { useState, useSyncExternalStore } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { colors, font, radius, space, type } from "../theme";
-import {
-  Card, Row, SectionLabel, StatusChip, ScreenHeader, Toggle, PillButton,
-} from "../components/ui";
-import {
-  EyeIcon, SpeakerIcon, WalkIcon, BookIcon, HeartPulseIcon, ChatIcon, SunIcon,
-  PhoneIcon, BraceletIcon, CheckIcon, GlobeIcon, PlusIcon, XIcon,
-} from "../components/icons";
-import { getState, setState, subscribe, uid, AppState, Contact } from "../lib/store";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Accelerometer } from "expo-sensors";
+import { colors, font, space, type } from "../theme";
+import { Card, Row, SectionLabel, ScreenHeader, PillButton } from "../components/ui";
+import { getState, setState, subscribe, type Profile } from "../lib/store";
 import { speak } from "../lib/speech";
 
-function useAppState(): AppState {
-  const [s, setS] = useState<AppState>(getState());
-  useEffect(() => subscribe(setS), []);
-  return s;
+function Choices<T extends string | number>({ items, value, select, title }: {
+  items: [string, T][]; value: T; select: (v: T) => void; title: string;
+}) {
+  return (
+    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+      {items.map(([label, choice]) => (
+        <Pressable key={label} accessibilityRole="button" accessibilityLabel={title + " " + label}
+          accessibilityState={{ selected: choice === value }} onPress={() => select(choice)}
+          style={({ pressed }) => [styles.choice, choice === value && styles.checked, pressed && { opacity: .7 }]}>
+          <Text style={{ fontFamily: font.bodyBold, color: choice === value ? colors.terraDeep : colors.ink,
+            fontSize: 16, textAlign: "center" }}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
-const RATES: { label: string; value: number; say: string }[] = [
-  { label: "Slower", value: 0.85, say: "A little slower — like this." },
-  { label: "Normal", value: 1.0, say: "Back to my normal pace — like this." },
-  { label: "Faster", value: 1.15, say: "A little faster — like this." },
-];
-
-const SIZES: { label: string; value: number; aa: number; say: string }[] = [
-  { label: "Normal", value: 1, aa: 17, say: "Normal text size." },
-  { label: "Large", value: 1.15, aa: 21, say: "Large text — easier on the eyes." },
-  { label: "Extra large", value: 1.3, aa: 26, say: "Extra large text." },
-];
-
-const LANGS: { code: string; label: string; say: string }[] = [
-  { code: "en", label: "English", say: "English it is." },
-  { code: "ru", label: "Русский", say: "Хорошо, говорим по-русски." },
-];
-
-const NEEDS: { key: string; label: string; icon: React.ReactNode; bg: string }[] = [
-  { key: "vision", label: "Vision", icon: <EyeIcon size={22} color={colors.terraDeep} />, bg: colors.terraSoft },
-  { key: "hearing", label: "Hearing", icon: <SpeakerIcon size={22} color={colors.amberDeep} />, bg: colors.amberSoft },
-  { key: "motor", label: "Moving around", icon: <WalkIcon size={22} color={colors.greenDeep} />, bg: colors.greenSoft },
-  { key: "cognitive", label: "Memory & focus", icon: <BookIcon size={22} color={colors.purple} />, bg: colors.purpleSoft },
-  { key: "chronic", label: "Long-term illness", icon: <HeartPulseIcon size={22} color={colors.red} />, bg: colors.redSoft },
-  { key: "speech", label: "Speech", icon: <ChatIcon size={22} color={colors.terraDeep} />, bg: colors.terraFaintBg },
-  { key: "mood", label: "Mood", icon: <SunIcon size={22} color={colors.amberDeep} />, bg: colors.amberSoft },
-];
-
 export default function SettingsScreen() {
-  const s = useAppState();
-  const { profile, contacts } = s;
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
+  const { profile, contacts } = useSyncExternalStore(subscribe, getState);
+  const [removeId, setRemoveId] = useState("");
+  const [error, setError] = useState("");
+  const change = (patch: Partial<Profile>) => setState(s => ({ profile: { ...s.profile, ...patch } }));
+  const next = <Ionicons name="chevron-forward" color={colors.muted} size={19} />;
 
-  function setRate(r: typeof RATES[number]) {
-    setState((st) => ({ profile: { ...st.profile, voiceRate: r.value } }));
-    speak(r.say);
-  }
-  function setSize(sz: typeof SIZES[number]) {
-    setState((st) => ({ profile: { ...st.profile, textScale: sz.value } }));
-    speak(sz.say);
-  }
-  function setLang(l: typeof LANGS[number]) {
-    setState((st) => ({ profile: { ...st.profile, language: l.code } }));
-    speak(l.say);
-  }
-  function toggleNeed(key: string, on: boolean) {
-    setState((st) => ({
-      profile: {
-        ...st.profile,
-        conditions: on
-          ? [...st.profile.conditions.filter((c) => c !== key), key]
-          : st.profile.conditions.filter((c) => c !== key),
-      },
-    }));
-  }
-  function addContact() {
-    const name = newName.trim();
-    const phone = newPhone.trim();
-    if (!name || !phone) return;
-    const c: Contact = { id: uid(), name, phone };
-    setState((st) => ({ contacts: [...st.contacts, c] }));
-    setNewName(""); setNewPhone("");
-    speak(`${name} added to your people.`);
-  }
-  function removeContact(c: Contact) {
-    setState((st) => ({ contacts: st.contacts.filter((x) => x.id !== c.id) }));
-  }
-  function startOver() {
-    Alert.alert(
-      "Start over?",
-      "This takes you back to the very first setup. Your medicines and people stay saved.",
-      [
-        { text: "Keep everything", style: "cancel" },
-        {
-          text: "Start over",
-          style: "destructive",
-          onPress: () => {
-            setState((st) => ({ profile: { ...st.profile, setupDone: false } }));
-            router.replace("/" as never);
-          },
-        },
-      ]
-    );
+  async function motion(enabled: boolean) {
+    setError("");
+    if (enabled) {
+      try {
+        if (!await Accelerometer.isAvailableAsync() || !(await Accelerometer.requestPermissionsAsync()).granted) {
+          setError("Motion access is unavailable. Check your device permissions.");
+          return;
+        }
+      } catch {
+        setError("This device could not start motion checks.");
+        return;
+      }
+    }
+    change({ fallDetectionEnabled: enabled });
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
-      <ScreenHeader title="Settings" onBack={() => router.back()} />
-      <ScrollView
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* who this phone belongs to */}
-        <Card style={styles.profileCard}>
-          <View style={styles.profileAvatar}>
-            <Text style={styles.profileLetter}>{(profile.name || "?").slice(0, 1).toUpperCase()}</Text>
-          </View>
-          <View style={{ flexGrow: 1, flexShrink: 1 }}>
-            <Text style={type.bodyBold}>{profile.name || "Not set up yet"}</Text>
-            <Text style={type.sub}>
-              {profile.conditions.length
-                ? `${profile.conditions.length} need${profile.conditions.length > 1 ? "s" : ""} noted · Saved on this phone`
-                : "Saved on this phone"}
-            </Text>
-          </View>
-        </Card>
-
-        {/* VICA'S VOICE */}
+    <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+      <ScreenHeader title="Settings" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <ScrollView contentContainerStyle={styles.body}>
+        <Row title={profile.name || "Personalize Home"} subtitle="Edit name and favorite tool"
+          onPress={() => router.push("/setup")} right={next}
+          icon={<Ionicons name="person" size={22} color={colors.terra} />} />
         <Card style={styles.section}>
-          <SectionLabel>VICA's voice</SectionLabel>
-          <View style={styles.pillGrid}>
-            {RATES.map((r) => {
-              const on = profile.voiceRate === r.value;
-              return (
-                <Pressable
-                  key={r.label}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Speaking speed ${r.label}`}
-                  accessibilityState={{ selected: on }}
-                  onPress={() => setRate(r)}
-                  style={({ pressed }) => [styles.choicePill, on && styles.choicePillOn, pressed && { opacity: 0.85 }]}
-                >
-                  <Text style={[styles.choiceText, on && styles.choiceTextOn]}>{r.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <PillButton
-            kind="soft" height={52}
-            label="Hear a sample"
-            icon={<SpeakerIcon size={22} color={colors.ink} />}
-            onPress={() => speak("Hello! This is how I sound at this speed. Comfortable?")}
-          />
+          <SectionLabel>Home text size</SectionLabel>
+          <Choices<number> title="Text size" value={profile.textScale}
+            items={[["Normal", 1], ["Large", 1.15], ["XL", 1.3]]}
+            select={textScale => change({ textScale })} />
+          <Text style={[type.bodyBold, { fontSize: 18 * profile.textScale, lineHeight: 30 }]}>Quick actions</Text>
         </Card>
-
-        {/* TEXT SIZE */}
         <Card style={styles.section}>
-          <SectionLabel>Text size</SectionLabel>
-          <View style={styles.pillGrid}>
-            {SIZES.map((sz) => {
-              const on = profile.textScale === sz.value;
-              return (
-                <Pressable
-                  key={sz.label}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Text size ${sz.label}`}
-                  accessibilityState={{ selected: on }}
-                  onPress={() => setSize(sz)}
-                  style={({ pressed }) => [styles.choicePill, on && styles.choicePillOn, pressed && { opacity: 0.85 }]}
-                >
-                  <Text style={[styles.choiceText, on && styles.choiceTextOn, { fontSize: sz.aa }]}>Aa</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={type.sub}>Normal · Large · Extra large</Text>
+          <SectionLabel>Voice speed</SectionLabel>
+          <Choices<number> title="Voice speed" value={profile.voiceRate}
+            items={[["Slower", .85], ["Normal", 1], ["Faster", 1.15]]}
+            select={voiceRate => change({ voiceRate })} />
+          <SectionLabel>Speech language</SectionLabel>
+          <Choices<string> title="Speech language" value={profile.language}
+            items={[["English", "en"], ["Русский", "ru"]]} select={language => change({ language })} />
+          <Text style={type.sub}>Changes the speech voice and dictation language. Menus and built-in commands are in English.</Text>
+          <PillButton kind="soft" height={52} label="Hear a sample"
+            icon={<Ionicons name="volume-high" size={20} color={colors.terra} />}
+            onPress={() => speak(profile.language === "ru" ? "Привет! Чем я могу помочь?" : "Hello, I’m VICA. How can I help?")} />
         </Card>
-
-        {/* LANGUAGE */}
-        <Card style={styles.section}>
-          <SectionLabel>Language</SectionLabel>
-          <View style={{ gap: space.gapSm }}>
-            {LANGS.map((l) => (
-              <Row
-                key={l.code}
-                icon={<GlobeIcon size={22} color={colors.terraDeep} />}
-                iconBg={colors.terraFaintBg}
-                title={l.label}
-                onPress={() => setLang(l)}
-                right={profile.language === l.code
-                  ? <CheckIcon size={24} color={colors.green} strokeWidth={2.5} />
-                  : undefined}
-              />
-            ))}
-          </View>
-        </Card>
-
-        {/* MY NEEDS */}
-        <Card style={styles.section}>
-          <SectionLabel>My needs</SectionLabel>
-          <View style={{ gap: space.gapSm }}>
-            {NEEDS.map((n) => {
-              const on = profile.conditions.includes(n.key);
-              return (
-                <Row
-                  key={n.key}
-                  icon={n.icon} iconBg={n.bg}
-                  title={n.label}
-                  right={<Toggle value={on} onChange={(v) => toggleNeed(n.key, v)} />}
-                />
-              );
-            })}
-          </View>
-        </Card>
-
-        {/* MY PEOPLE */}
         <Card style={styles.section}>
           <SectionLabel>My people</SectionLabel>
-          {contacts.length === 0 ? (
-            <Text style={type.sub}>No one added yet — add a daughter, son, or carer below.</Text>
-          ) : (
-            <View style={{ gap: space.gapSm }}>
-              {contacts.map((c) => (
-                <Pressable
-                  key={c.id}
-                  accessibilityLabel={`${c.name}, ${c.phone}. Long press to remove.`}
-                  onLongPress={() => removeContact(c)}
-                >
-                  <Row
-                    icon={<PhoneIcon size={22} color={colors.greenDeep} />} iconBg={colors.greenSoft}
-                    title={c.name} subtitle={c.phone}
-                    right={
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${c.name}`}
-                        hitSlop={12}
-                        onPress={() => removeContact(c)}
-                        style={({ pressed }) => [styles.removeChip, pressed && { opacity: 0.7 }]}
-                      >
-                        <XIcon size={16} color={colors.red} />
-                      </Pressable>
-                    }
-                  />
+          {contacts.length === 0 && <Text style={type.body}>Add a trusted contact for quick calls or texts from SOS.</Text>}
+          {contacts.map(c => (
+            <View key={c.id} style={{ gap: 8 }}>
+              <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={type.bodyBold}>{c.name}</Text>
+                  <Text style={type.sub}>{c.phone}</Text>
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + c.name}
+                  onPress={() => setRemoveId(c.id)} style={{ padding: 11 }}>
+                  <Ionicons name="trash-outline" size={22} color={colors.red} />
                 </Pressable>
-              ))}
+              </View>
+              {removeId === c.id && <>
+                <PillButton label="Confirm removal" height={48} kind="red" onPress={() => {
+                  setState(s => ({ contacts: s.contacts.filter(x => x.id !== c.id) }));
+                  setRemoveId("");
+                }} />
+                <PillButton label="Cancel" kind="soft" height={48} onPress={() => setRemoveId("")} />
+              </>}
             </View>
-          )}
-          <View style={{ gap: space.gapSm }}>
-            <TextInput
-              value={newName} onChangeText={setNewName}
-              placeholder="Name" placeholderTextColor={colors.faint}
-              accessibilityLabel="New person's name"
-              style={styles.input}
-            />
-            <TextInput
-              value={newPhone} onChangeText={setNewPhone}
-              placeholder="Phone number" placeholderTextColor={colors.faint}
-              accessibilityLabel="New person's phone number"
-              keyboardType="phone-pad"
-              style={styles.input}
-            />
-            <PillButton
-              kind="outline" height={52}
-              label="Add this person"
-              icon={<PlusIcon size={20} color={colors.terraDeep} />}
-              onPress={addContact}
-            />
+          ))}
+          <PillButton label="Open SOS contacts" height={52} kind="outline" onPress={() => router.push("/sos")} />
+        </Card>
+        <Row title="Family view" subtitle="Review information on this device" right={next}
+          icon={<Ionicons name="people" size={22} color={colors.terra} />} onPress={() => router.push("/family")} />
+        <Row title="Wearable demo" subtitle="Explore simulated readings" right={next}
+          icon={<Ionicons name="watch" size={22} color={colors.terra} />} onPress={() => router.push("/pair")} />
+        {Platform.OS !== "web" && <Card style={styles.section}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={[type.bodyBold, { flex: 1 }]}>Motion check-ins</Text>
+            <Switch value={!!profile.fallDetectionEnabled} onValueChange={motion} accessibilityLabel="Motion check-ins" />
           </View>
-        </Card>
-
-        {/* MY BRACELET */}
-        <Card style={styles.section}>
-          <SectionLabel>My bracelet</SectionLabel>
-          {profile.braceletName ? (
-            <Row
-              icon={<BraceletIcon size={22} color={colors.purple} />} iconBg={colors.purpleSoft}
-              title={profile.braceletName}
-              subtitle="Watching your pulse"
-              right={<StatusChip label="Connected" tone="ok" />}
-            />
-          ) : (
-            <Row
-              icon={<BraceletIcon size={22} color={colors.purple} />} iconBg={colors.purpleSoft}
-              title="Not connected"
-              subtitle="Tap to pair your pulse bracelet"
-              onPress={() => router.push("/pair" as never)}
-              right={<StatusChip label="Set up" tone="warn" />}
-            />
-          )}
-        </Card>
-
-        {/* START OVER */}
-        <Card style={styles.section}>
-          <SectionLabel>Start over</SectionLabel>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Start over from the first setup"
-            onPress={startOver}
-            style={({ pressed }) => [styles.dangerPill, pressed && { opacity: 0.85 }]}
-          >
-            <Text style={styles.dangerText}>Start over from the beginning</Text>
-          </Pressable>
-        </Card>
+          <Text style={type.sub}>While the app is open, a sudden jolt can bring up a check-in. This can miss falls or trigger by mistake. Nobody is contacted automatically.</Text>
+          {!!error && <Text accessibilityRole="alert" style={type.body}>{error}</Text>}
+        </Card>}
+        <Text style={type.sub}>This device stores preferences, contacts, medicines and health entries. Anyone with access to this app can view them.</Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  body: { padding: space.screen, paddingTop: 4, gap: 14, paddingBottom: 40 },
-
-  profileCard: {
-    flexDirection: "row", alignItems: "center", gap: 14, padding: 16,
-  },
-  profileAvatar: {
-    width: 56, height: 56, borderRadius: 28, backgroundColor: colors.terraSoft,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
-  },
-  profileLetter: { fontFamily: font.heading, fontSize: 24, color: colors.terraDeep },
-
-  section: { padding: 16, gap: 14 },
-
-  pillGrid: { flexDirection: "row", gap: 10 },
-  choicePill: {
-    flexGrow: 1, flexBasis: 0, height: 56, borderRadius: 16,
-    backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.fieldBorder,
-    alignItems: "center", justifyContent: "center",
-  },
-  choicePillOn: {
-    backgroundColor: colors.terraSoft, borderWidth: 2.5, borderColor: colors.terra,
-  },
-  choiceText: { fontFamily: font.bodyBold, fontSize: 16, color: colors.ink },
-  choiceTextOn: { color: colors.ink },
-
-  input: {
-    height: 54, paddingHorizontal: 16, borderRadius: radius.chip,
-    backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.fieldBorder,
-    fontFamily: font.body, fontSize: 17, color: colors.ink,
-  },
-
-  removeChip: {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: colors.redFaint,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
-  },
-
-  dangerPill: {
-    height: 58, borderRadius: 29, backgroundColor: colors.card,
-    borderWidth: 1.5, borderColor: colors.redSoft,
-    alignItems: "center", justifyContent: "center", paddingHorizontal: 18,
-  },
-  dangerText: { fontFamily: font.bodyBold, fontSize: 19, color: colors.red },
+  body: { padding: space.screen, paddingTop: 6, gap: 14, paddingBottom: 36 },
+  section: { padding: 16, gap: 12 },
+  choice: { flexGrow: 1, flexBasis: 64, minHeight: 50, borderRadius: 16, backgroundColor: colors.bg,
+    borderWidth: 1, borderColor: colors.fieldBorder, alignItems: "center", justifyContent: "center" },
+  checked: { backgroundColor: colors.terraFaintBg, borderWidth: 1.5, borderColor: colors.terra },
 });

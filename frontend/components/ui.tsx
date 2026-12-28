@@ -1,6 +1,7 @@
 /* NAVI-VICA shared UI — the mockup's building blocks.
    Cards, icon chips, pill buttons, toggles, section labels. */
 import React from "react";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   View, Text, Pressable, StyleSheet, ViewStyle, TextStyle, StyleProp,
 } from "react-native";
@@ -47,7 +48,7 @@ export function Row({ icon, iconBg, title, subtitle, right, onPress, style, sele
     borderColor: selected ? colors.purple : colors.cardBorder,
   }, style];
   if (onPress) {
-    return <Pressable accessibilityRole="button" onPress={onPress}
+    return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={subtitle} accessibilityState={{ selected }} onPress={onPress}
       style={({ pressed }) => [rowStyle, pressed && { opacity: 0.85 }]}>{body}</Pressable>;
   }
   return <View style={rowStyle}>{body}</View>;
@@ -90,11 +91,11 @@ export function PillButton({ label, onPress, kind = "primary", icon, style, heig
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => [{
-        height, borderRadius: height / 2, flexDirection: "row", gap: 10,
+        minHeight: height, paddingVertical: 9, borderRadius: height / 2, flexDirection: "row", gap: 10,
         alignItems: "center", justifyContent: "center", paddingHorizontal: 18,
       }, bg[kind], pressed && { opacity: 0.85 }, style]}>
       {icon}
-      <Text style={[type.button, fg[kind]]}>{label}</Text>
+      <Text style={[type.button, fg[kind], { textAlign: "center", flexShrink: 1 }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -135,7 +136,7 @@ export function StatusChip({ label, tone = "ok" }: { label: string; tone?: "ok" 
   );
 }
 
-/** Header used on inner screens: back chip + Fraunces title (+ optional right). */
+/** Header used on inner screens: back chip + title (+ optional right). */
 export function ScreenHeader({ title, onBack, right }: {
   title: string; onBack?: () => void; right?: React.ReactNode;
 }) {
@@ -144,10 +145,10 @@ export function ScreenHeader({ title, onBack, right }: {
       {onBack ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack}
           style={({ pressed }) => [styles.backChip, pressed && { opacity: 0.8 }]}>
-          <Text style={{ fontFamily: font.bodyBold, fontSize: 22, color: colors.ink }}>‹</Text>
+          <Ionicons name="arrow-back" size={23} color={colors.terraDeep} />
         </Pressable>
       ) : null}
-      <Text style={[type.h3, { flexGrow: 1 }]} numberOfLines={1}>{title}</Text>
+      <Text accessibilityRole="header" style={[type.h3, { flex: 1 }]}>{title}</Text>
       {right}
     </View>
   );

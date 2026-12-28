@@ -1,259 +1,223 @@
-/* Detect — mockup 06 "What's around me".
-   Camera preview, VICA's spoken scene description, torch, safety warnings. */
-import React, { useRef, useState } from "react";
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { router, useFocusEffect } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
+import { Camera, CameraView } from "expo-camera";
+import { deleteAsync } from "expo-file-system/legacy";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, font, radius, space, type } from "../theme";
 import { Card, IconChip, PillButton, ScreenHeader } from "../components/ui";
-import { CameraIcon, EyeIcon, SpeakerIcon, SunIcon } from "../components/icons";
-import { getState, logEvent } from "../lib/store";
-import { speak } from "../lib/speech";
 import { analyzeScene, backendConfigured } from "../lib/api";
+import { speak, stop } from "../lib/speech";
 
-const NO_BRAIN =
-  "I need my brain server for this — ask your helper to set EXPO_PUBLIC_BACKEND_URL. " +
-  "I can still guide you and mind your medicines.";
+const web = Platform.OS === "web";
+const canDescribe = !web && backendConfigured();
+const unavailable = "Camera unavailable. Close other camera apps, check permissions and try again.";
+
+// The API can also return movement instructions. A single image cannot
+// establish a safe route, so give object locations within the frame only.
+function describeObjects(scene: Awaited<ReturnType<typeof analyzeScene>>) {
+  if (!scene?.detections) return "Scene analysis is unavailable. You can still use the magnifier.";
+  const labels = scene.detections.filter(d => d.confidence >= 0.5).slice(0, 6)
+    .map(d => `${d.class_name} in the ${d.position} of the image`);
+  return labels.length
+    ? "I may see " + labels.join(", ") + ". I can miss hazards."
+    : "I couldn't identify objects in that photo. There may still be obstacles.";
+}
 
 export default function DetectScreen() {
-  const cameraRef = useRef<CameraView>(null);
-  const [permission, requestPermission] = useCameraPermissions();
+  const focused = useIsFocused();
+  const camera = useRef<CameraView>(null);
+  const session = useRef(0);
+  const [phase, setPhase] = useState<"off" | "asking" | "starting" | "live">("off");
+  const [settings, setSettings] = useState(false);
   const [torch, setTorch] = useState(false);
+  const [level, setLevel] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(
-    "Point the camera ahead and I'll tell you what I see."
-  );
-  const [warnings, setWarnings] = useState<string[]>([]);
+  const [message, setMessage] = useState("");
+  const live = phase === "live";
+  const running = live || phase === "starting";
+
+  const close = useCallback((error = "") => {
+    session.current++;
+    setPhase("off");
+    setTorch(false);
+    setLevel(0);
+    setBusy(false);
+    setMessage(error);
+    stop();
+    if (error) speak(error);
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    setSettings(false);
+    const sub = AppState.addEventListener("change", state => {
+      if (state === "background") close();
+    });
+    return () => { sub.remove(); close(); };
+  }, [close]));
+
+  useEffect(() => {
+    if (phase !== "starting") return;
+    const id = setTimeout(() => close(unavailable), 12000);
+    return () => clearTimeout(id);
+  }, [phase, close]);
+
+  async function start() {
+    const id = ++session.current;
+    setPhase("asking");
+    setMessage("");
+    setSettings(false);
+    try {
+      const permission = await Camera.requestCameraPermissionsAsync();
+      if (id !== session.current) return;
+      if (!permission.granted) {
+        setSettings(!web && !permission.canAskAgain);
+        close(web
+          ? "Allow camera access in your browser’s site settings, or open the mobile app on your phone."
+          : "Allow camera access for NAVI-VICA in your phone settings, then try again.");
+        return;
+      }
+      setPhase("starting");
+    } catch { if (id === session.current) close(unavailable); }
+  }
 
   async function describe() {
-    if (busy) return;
+    if (!live || !camera.current || !canDescribe || busy) return;
+    const id = session.current;
     setBusy(true);
-    setWarnings([]);
+    setMessage("");
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const photo = await cameraRef.current?.takePictureAsync({
-        base64: true,
-        quality: 0.5,
-      });
-      if (!photo?.base64) {
-        const msg = "I couldn't take a picture just now. Let's try once more.";
-        setResult(msg);
-        speak(msg);
-        return;
-      }
-      if (!backendConfigured()) {
-        setResult(NO_BRAIN);
-        speak(NO_BRAIN);
-        return;
-      }
-      const profile = getState().profile.conditions[0] ?? "general";
-      const scene = await analyzeScene(photo.base64, profile);
-      if (!scene) {
-        const msg =
-          "I couldn't reach my brain server just now. Please try again in a moment.";
-        setResult(msg);
-        speak(msg);
-        return;
-      }
-      const names = scene.detections.map((d) => d.class_name);
-      const listed = names.length
-        ? ` I can see: ${names.slice(0, 6).join(", ")}.`
-        : "";
-      const text = `${scene.ai_description}${listed}`;
-      setResult(text);
-      setWarnings(scene.safety_warnings ?? []);
-      const warnText = (scene.safety_warnings ?? []).join(". ");
-      speak(warnText ? `${text} Careful: ${warnText}` : text);
-      logEvent("scene_described", names.join(","));
+      const photo = await camera.current.takePictureAsync({ base64: true, quality: 0.5 });
+      if (photo?.uri) void deleteAsync(photo.uri, { idempotent: true }).catch(() => {});
+      if (id !== session.current) return;
+      if (!photo?.base64) throw new Error("Missing image");
+      const scene = await Promise.race([
+        analyzeScene(photo.base64, "general", 0.5),
+        new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 20000); }),
+      ]);
+      if (id !== session.current) return;
+      const text = describeObjects(scene);
+      setMessage(text);
+      speak(text);
     } catch {
-      const msg = "Something went wrong with the camera. Let's try again.";
-      setResult(msg);
-      speak(msg);
+      if (id !== session.current) return;
+      const error = "Couldn’t describe this photo. Try again in better light.";
+      setMessage(error);
+      speak(error);
     } finally {
-      setBusy(false);
+      clearTimeout(timer);
+      if (id === session.current) setBusy(false);
     }
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top", "bottom"]}>
-      <ScreenHeader
-        title="What's around me"
-        onBack={() => router.back()}
-        right={
-          <IconChip bg={colors.terraSoft}>
-            <EyeIcon color={colors.terraDeep} />
-          </IconChip>
-        }
-      />
-      <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: space.screen,
-          paddingBottom: 28,
-          gap: 14,
-        }}
-      >
-        {/* Camera preview, rounded 24, roughly 4:3 */}
-        <View
-          style={{
-            borderRadius: radius.tile,
-            overflow: "hidden",
-            backgroundColor: "#3A2C24",
-            aspectRatio: 4 / 3.3, // ~4:3, like the mockup's 290px-tall preview
-          }}
-        >
-          {permission?.granted ? (
-            <>
-              <CameraView
-                ref={cameraRef}
-                style={{ flex: 1 }}
-                facing="back"
-                enableTorch={torch}
-              />
-              {/* Live badge */}
-              <View
-                style={{
-                  position: "absolute",
-                  left: 14,
-                  top: 14,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  paddingVertical: 4,
-                  paddingHorizontal: 10,
-                  borderRadius: 12,
-                  backgroundColor: "rgba(59,42,32,0.75)",
-                }}
-              >
-                <View
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 4,
-                    backgroundColor: "#E0623E",
-                  }}
-                />
-                <Text
-                  style={{ fontFamily: font.bodyBold, fontSize: 13, color: colors.white }}
-                >
-                  Live
-                </Text>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      <ScreenHeader title="Look around" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <ScrollView contentContainerStyle={styles.content}>
+        {running && focused ? (
+          <View style={styles.preview}>
+            <CameraView
+              ref={camera} facing="back" autofocus="on" enableTorch={!web && torch}
+              zoom={web ? 0 : level / 10}
+              style={[StyleSheet.absoluteFill, web && { transform: [{ scale: 1 + level * 0.3 }] }]}
+              onCameraReady={() => setPhase(current => current === "starting" ? "live" : current)} onMountError={() => close(unavailable)}
+            />
+            {live ? (
+              <View style={styles.overlay}>
+                <Text style={styles.badge}>Live</Text>
+                {!web && (
+                  <Pressable accessibilityRole="switch" accessibilityLabel="Flashlight"
+                    accessibilityState={{ checked: torch }} onPress={() => setTorch(t => !t)}
+                    style={[styles.control, { backgroundColor: torch ? colors.amberSoft : colors.card }]}>
+                    <Ionicons name={torch ? "flash" : "flash-off-outline"} color={colors.ink} size={24} />
+                  </Pressable>
+                )}
               </View>
-              {/* Torch toggle */}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={torch ? "Turn torch off" : "Turn torch on"}
-                onPress={() => setTorch((t) => !t)}
-                style={({ pressed }) => ({
-                  position: "absolute",
-                  right: 14,
-                  top: 14,
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: torch ? colors.amberSoft : "rgba(255,253,249,0.9)",
-                  opacity: pressed ? 0.8 : 1,
-                })}
-              >
-                <SunIcon color={torch ? colors.amberDeep : colors.ink} />
-              </Pressable>
-            </>
-          ) : (
-            <View
-              style={{
-                flex: 1,
-                alignItems: "center",
-                justifyContent: "center",
-                padding: 20,
-                gap: 12,
-              }}
-            >
-              <IconChip bg={colors.terraSoft} size={56}>
-                <CameraIcon color={colors.terraDeep} size={28} />
-              </IconChip>
-              <Text
-                style={{
-                  fontFamily: font.body,
-                  fontSize: 17,
-                  lineHeight: 24,
-                  color: colors.white,
-                  textAlign: "center",
-                }}
-              >
-                I need the camera to see what's around you. Nothing is saved — I only
-                look when you ask.
-              </Text>
-              <PillButton
-                label="Let VICA use the camera"
-                kind="primary"
-                height={52}
-                onPress={() => requestPermission()}
-              />
-            </View>
-          )}
-        </View>
-
-        {/* VICA's description */}
-        <Card style={{ padding: 18, gap: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <SpeakerIcon color={colors.terraDeep} size={20} />
-            <Text
-              style={{ fontFamily: font.bodyBold, fontSize: 15, color: colors.terraDeep }}
-            >
-              VICA says
-            </Text>
-            {busy ? <ActivityIndicator color={colors.terra} size="small" /> : null}
+            ) : <ActivityIndicator size="large" color={colors.white} style={styles.spinner} />}
           </View>
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{
-              fontFamily: font.body,
-              fontSize: 19,
-              lineHeight: 27,
-              color: colors.ink,
-            }}
-          >
-            {result}
-          </Text>
-        </Card>
-
-        {/* Safety warnings */}
-        {warnings.length > 0 ? (
-          <View
-            style={{
-              padding: 16,
-              borderRadius: radius.card,
-              backgroundColor: colors.redSoft,
-              gap: 6,
-            }}
-          >
-            <Text style={{ fontFamily: font.bodyBold, fontSize: 15, color: colors.red }}>
-              Careful
-            </Text>
-            {warnings.map((w, i) => (
-              <Text
-                key={i}
-                style={{
-                  fontFamily: font.bodyBold,
-                  fontSize: 17,
-                  lineHeight: 23,
-                  color: colors.red,
-                }}
-              >
-                {w}
-              </Text>
-            ))}
+        ) : (
+          <View style={styles.intro}>
+            <IconChip size={76} bg={colors.greenSoft}>
+              <Ionicons name="scan-outline" size={40} color={colors.greenDeep} />
+            </IconChip>
+            <Text style={[type.h2, styles.light]}>Camera magnifier</Text>
+            <Text style={[type.body, styles.light]}>Bring small print and objects closer. Live zoom works on this device without uploading images.</Text>
           </View>
-        ) : null}
-
-        <PillButton
-          label={busy ? "Looking…" : "Describe what's around"}
-          kind="primary"
-          icon={<CameraIcon color={colors.white} size={22} />}
-          onPress={describe}
-        />
+        )}
+        {live && (
+          <Card style={styles.zoom}>
+            {([-1, 1] as const).map(step => {
+              const disabled = level + step < 0 || level + step > 10;
+              return (
+                <React.Fragment key={step}>
+                  {step === 1 && (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Zoom level ${level} of 10. Reset zoom`}
+                      style={styles.reset} onPress={() => setLevel(0)}>
+                      <Text style={type.bodyBold}>Zoom · {level}/10</Text>
+                      <Text style={styles.link}>Reset</Text>
+                    </Pressable>
+                  )}
+                  <Pressable accessibilityRole="button" accessibilityLabel={step === 1 ? "Zoom in" : "Zoom out"}
+                    accessibilityState={{ disabled }} disabled={disabled}
+                    onPress={() => setLevel(n => Math.max(0, Math.min(10, n + step)))}
+                    style={[styles.control, disabled && { backgroundColor: colors.terraSoft }]}>
+                    <Ionicons name={step === 1 ? "add" : "remove"} size={28} color={disabled ? colors.terraDeep : colors.white} />
+                  </Pressable>
+                </React.Fragment>
+              );
+            })}
+          </Card>
+        )}
+        {running ? (
+          <PillButton label="Stop camera" kind="outline" onPress={() => close()} />
+        ) : phase === "asking" ? (
+          <PillButton label="Cancel" kind="outline" onPress={() => close()} />
+        ) : (
+          <PillButton label="Start camera" onPress={start} icon={<Ionicons name="camera-outline" color={colors.white} size={24} />} />
+        )}
+        {settings && (
+          <PillButton label="Open phone settings" kind="soft"
+            onPress={() => Linking.openSettings().catch(() => setMessage("Open camera permissions in your phone settings."))} />
+        )}
+        {!!message && <Text accessibilityLiveRegion="polite" style={type.body}>{message}</Text>}
+        {canDescribe ? (
+          <Card style={styles.info}>
+            <Text style={type.bodyBold}>Describe a photo</Text>
+            <Text style={type.body}>This sends one photo to the analysis server and may send it to Gemini. The server stores results.</Text>
+            {live && !busy && <PillButton label="Send photo to describe" onPress={describe} />}
+            {busy && <ActivityIndicator accessibilityLabel="Describing photo" color={colors.terra} />}
+          </Card>
+        ) : (
+          <Text style={type.body}>{web
+            ? "This preview supports digital zoom. Use the mobile app for flashlight controls and optional photo descriptions."
+            : "Photo descriptions are unavailable in this build. You can still zoom in and use the flashlight on supported phones."}</Text>
+        )}
+        <Text style={type.sub}>Check important labels separately. Do not rely on camera results for walking or crossing streets.</Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: 28, gap: 14, maxWidth: 620, width: "100%", alignSelf: "center" },
+  preview: { aspectRatio: 1, overflow: "hidden", backgroundColor: colors.lockBg, borderRadius: radius.tile },
+  intro: {
+    minHeight: 295, backgroundColor: colors.ink, borderRadius: radius.tile,
+    padding: 22, gap: 14, justifyContent: "center", alignItems: "center",
+  },
+  light: { color: colors.white, textAlign: "center" },
+  overlay: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding: 14 },
+  badge: { fontFamily: font.bodyBold, color: colors.white, backgroundColor: "#151B3BCD", paddingVertical: 6, paddingHorizontal: 14, borderRadius: 16 },
+  spinner: { flex: 1 },
+  control: { backgroundColor: colors.terra, width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  zoom: { flexDirection: "row", alignItems: "center", padding: 12, gap: 8 },
+  reset: { alignItems: "center", flex: 1, minHeight: 48, justifyContent: "center" },
+  link: { fontFamily: font.bodyBold, color: colors.terraDeep, fontSize: 15 },
+  info: { padding: 16, gap: 10 },
+});

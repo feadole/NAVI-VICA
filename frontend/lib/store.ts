@@ -13,6 +13,9 @@ export type Profile = {
   textScale: number; voiceRate: number; setupDone: boolean;
   permissions: Record<string, boolean>;
   braceletName?: string | null;
+  homeAddress?: string;
+  firstTool?: string;
+  fallDetectionEnabled?: boolean;
 };
 
 export type AppState = {
@@ -20,7 +23,7 @@ export type AppState = {
   medicines: Medicine[];
   contacts: Contact[];
   vitals: Vitals;
-  vitalsLog: { at: number; pulse?: number; sys?: number; dia?: number }[];
+  vitalsLog: { at: number; source?: "manual"; pulse?: number; sys?: number; dia?: number }[];
   events: { at: number; kind: string; detail?: string }[];
 };
 
@@ -39,7 +42,9 @@ export const defaultState: AppState = {
   events: [],
 };
 
-let state: AppState = structuredClone(defaultState);
+// Hermes versions without structuredClone must also boot offline.
+const freshState = (): AppState => JSON.parse(JSON.stringify(defaultState));
+let state = freshState();
 let loaded = false;
 const listeners = new Set<(s: AppState) => void>();
 
@@ -47,9 +52,13 @@ export async function loadState(): Promise<AppState> {
   if (loaded) return state;
   try {
     const raw = await AsyncStorage.getItem(KEY);
-    if (raw) state = { ...structuredClone(defaultState), ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw);
+      state = { ...freshState(), ...saved, profile: { ...defaultState.profile, ...saved.profile } };
+    }
   } catch {}
   loaded = true;
+  listeners.forEach((listener) => listener(state));
   return state;
 }
 
@@ -72,3 +81,12 @@ export function logEvent(kind: string, detail?: string) {
 }
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// A medicine checked off yesterday becomes available again on the next local day.
+export function refreshMedicines() {
+  const today = new Date().toDateString();
+  const stale = (m: Medicine) => m.takenToday && (!m.lastTaken || new Date(m.lastTaken).toDateString() !== today);
+  if (state.medicines.some(stale)) {
+    setState({ medicines: state.medicines.map(m => stale(m) ? { ...m, takenToday: false } : m) });
+  }
+}

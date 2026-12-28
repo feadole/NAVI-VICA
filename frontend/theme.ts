@@ -1,46 +1,20 @@
-/* NAVI-VICA design tokens — from the October 2026 mockup.
-   Warm cream world, terracotta actions, Fraunces headings. */
+/* Shared mobile palette. Existing semantic tokens are also used by the
+   reminder and SOS screens, which keep their own distinct action colors. */
 
 export const colors = {
-  bg: "#FBF4EA",          // app background
-  card: "#FFFDF9",        // raised cards
-  cardBorder: "#EADBC9",  // 1.5px card outline
-  fieldBorder: "#E5D3BF",
-  ink: "#3B2A20",         // primary text
-  muted: "#6E5646",       // secondary text
-  faint: "#A8937F",
-
-  terra: "#B5482A",       // main action (mic, primary buttons)
-  terraDeep: "#8E3720",   // brand text, section labels
-  terraSoft: "#F4D9CC",   // icon chips / mic halo
-  terraFaintBg: "#F5E6D6",
-
-  green: "#4A6430",       // listening, all-good
-  greenDeep: "#34481F",
-  greenSoft: "#DFE6D2",
-
-  red: "#9C2B1C",         // emergency
-  redSoft: "#F3D3CD",
-  redFaint: "#F8E6E2",
-
-  purple: "#4B3F7A",      // health devices
-  purpleSoft: "#E3E0F0",
-  purpleFaint: "#EEEAF5",
-
-  amber: "#7C5300",       // medicines
-  amberDeep: "#5C3D00",
-  amberSoft: "#F6E3B8",
-
-  white: "#FFFFFF",
-  lockBg: "#3B2A20",      // lock-screen alarm backdrop
+  bg: "#F6F7FC", card: "#FFFFFF", cardBorder: "#E5E8F2", fieldBorder: "#CDD3E4",
+  ink: "#172040", muted: "#525E7C", faint: "#69738B",
+  terra: "#4945D9", terraDeep: "#3432B7", terraSoft: "#E4E6FF", terraFaintBg: "#EDEEFF",
+  green: "#007566", greenDeep: "#046159", greenSoft: "#D6F6EF",
+  red: "#B62041", redSoft: "#FFE1E7", redFaint: "#FFF0F3",
+  purple: "#7138BB", purpleSoft: "#F1E6FF", purpleFaint: "#F6F0FE",
+  amber: "#99510B", amberDeep: "#79410D", amberSoft: "#FFEDD4",
+  white: "#FFFFFF", lockBg: "#151B3B",
 };
 
 export const font = {
-  /* loaded in app/_layout.tsx via @expo-google-fonts */
-  heading: "Fraunces_700Bold",
-  headingMedium: "Fraunces_500Medium",
-  body: "AtkinsonHyperlegible_400Regular",
-  bodyBold: "AtkinsonHyperlegible_700Bold",
+  heading: "Manrope_800ExtraBold", headingMedium: "Manrope_700Bold",
+  body: "AtkinsonHyperlegible_400Regular", bodyBold: "AtkinsonHyperlegible_700Bold",
 };
 
 export const radius = {

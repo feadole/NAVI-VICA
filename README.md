@@ -49,9 +49,15 @@ YOLOv9 weights (`yolov9c.pt`) download automatically on first scene analysis.
 
 ## Mobile app (`frontend/`)
 
-Expo app with the same five core screens (home, camera scene analysis, voice chat, medication reminders, settings), talking to the backend via `EXPO_PUBLIC_BACKEND_URL`.
+The [Expo mobile app](frontend/README.md) offers voice and text commands, walking route previews with spoken steps, a camera magnifier, local medicine reminders, manual health entries and SOS contacts. A server is optional for photo descriptions and fallback chat.
 
-Run: `cd frontend && yarn && yarn start`.
+```sh
+cd frontend
+npm ci
+npm start
+```
+
+See the [mobile review guide](frontend/README.md) for device builds, permissions, testing and known limits.
 
 ## Deploying the web app to Vercel
 

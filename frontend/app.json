@@ -2,48 +2,49 @@
   "expo": {
     "name": "NAVI-VICA",
     "slug": "navi-vica",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "navi-vica",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "VICA uses the camera to tell you what is around you.",
-        "NSMicrophoneUsageDescription": "VICA listens so you can talk to her hands-free.",
-        "NSPhotoLibraryUsageDescription": "Analyze photos for scene description",
-        "NSLocationWhenInUseUsageDescription": "VICA guides you and shares your location in an emergency.",
-        "NSBluetoothAlwaysUsageDescription": "VICA connects to your pulse bracelet and blood-pressure cuff.",
-        "NSMotionUsageDescription": "VICA notices a fall and checks that you are okay."
-      }
+        "NSCameraUsageDescription": "Use the camera to magnify details or request a scene description.",
+        "NSMicrophoneUsageDescription": "Allow NAVI-VICA to hear a spoken request when you tap the microphone.",
+        "NSLocationWhenInUseUsageDescription": "Use your location to plan a walk or share a map pin when you choose.",
+        "NSMotionUsageDescription": "If you enable fall checks, VICA uses motion to ask if you need help."
+      },
+      "bundleIdentifier": "com.feadole.navivica"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#0f0f1e"
+        "backgroundColor": "#4945D9"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "BLUETOOTH_CONNECT",
-        "BLUETOOTH_SCAN",
-        "CALL_PHONE",
         "CAMERA",
         "POST_NOTIFICATIONS",
-        "READ_EXTERNAL_STORAGE",
         "RECEIVE_BOOT_COMPLETED",
         "RECORD_AUDIO",
         "SCHEDULE_EXACT_ALARM",
-        "VIBRATE",
-        "WRITE_EXTERNAL_STORAGE"
+        "VIBRATE"
+      ],
+      "package": "com.feadole.navivica",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
       "bundler": "metro",
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -51,32 +52,53 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/images/splash-image.png",
+          "imageWidth": 110,
           "resizeMode": "contain",
-          "backgroundColor": "#0f0f1e"
+          "backgroundColor": "#F6F7FC"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow NAVI-VICA to access your camera for scene analysis"
+          "cameraPermission": "Use the camera to magnify details or request a scene description.",
+          "microphonePermission": "Allow NAVI-VICA to hear a spoken request when you tap the microphone."
         }
       ],
       [
         "expo-av",
         {
-          "microphonePermission": "Allow NAVI-VICA to access your microphone for voice commands"
+          "microphonePermission": "Allow NAVI-VICA to hear a spoken request when you tap the microphone."
         }
       ],
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon.png",
-          "color": "#00D9FF"
+          "icon": "./assets/images/notification.png",
+          "color": "#4945D9"
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow NAVI-VICA to hear a spoken request when you tap the microphone.",
+          "speechRecognitionPermission": "Convert your spoken request to text for review. Your phone may use an online speech service."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

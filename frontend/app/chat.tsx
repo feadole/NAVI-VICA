@@ -1,6 +1,3 @@
-/* Chat — mockup 04. Typed conversation with VICA: her bubbles on the
-   left in cream cards, yours on the right in terracotta-soft. Every
-   message goes through the brain; a header speaker toggle mutes her. */
 import React, { useRef, useState } from "react";
 import {
   View, Text, ScrollView, TextInput, Pressable,
@@ -10,20 +7,19 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { colors, font, space, type } from "../theme";
 import { BackIcon, MicIcon, SendIcon, SpeakerIcon } from "../components/icons";
-import { getState } from "../lib/store";
+import { WaveMark } from "../components/VoiceOrb";
 import { stop } from "../lib/speech";
 import { handleUtterance } from "../lib/brain";
 
 type Msg = { id: number; who: "me" | "vica"; text: string };
 
-const SUGGESTIONS = ["What's around me?", "Call my family", "Remind me my medicine", "How are you?"];
+const SUGGESTIONS = ["Find a pharmacy", "Take me home", "What’s around me?", "Show my medicines", "What time is it?"];
 
 export default function ChatScreen() {
-  const name = getState().profile.name || "dear";
   const [messages, setMessages] = useState<Msg[]>([{
     id: 0,
     who: "vica",
-    text: `Hello ${name}! Ask me anything — or ask me to look around, guide you, or mind your medicines.`,
+    text: "Hi, I’m VICA. I can help you find a place, check a reminder or open a tool. What would you like to do?",
   }]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,8 +44,7 @@ export default function ChatScreen() {
     setMessages((m) => [...m, { id: nextId.current++, who: "me", text }]);
     setBusy(true);
     try {
-      const reply = await handleUtterance(text); // brain speaks her reply
-      if (!voiceOnRef.current) stop();            // muted: silence it right away
+      const reply = await handleUtterance(text, () => voiceOnRef.current);
       setMessages((m) => [...m, { id: nextId.current++, who: "vica", text: reply.text }]);
     } finally {
       setBusy(false);
@@ -57,22 +52,22 @@ export default function ChatScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.screen} edges={["top"]}>
       {/* header — back chip, V avatar, name, speaker toggle */}
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button" accessibilityLabel="Back"
-          onPress={() => router.back()}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/home")}
           style={({ pressed }) => [styles.headChip, pressed && { opacity: 0.8 }]}
         >
           <BackIcon size={22} color={colors.ink} />
         </Pressable>
         <View style={styles.avatar}>
-          <Text style={styles.avatarLetter}>V</Text>
+          <WaveMark size={26} />
         </View>
-        <View style={{ flexGrow: 1 }}>
+        <View style={{ flex: 1 }}>
           <Text style={styles.headTitle}>VICA</Text>
-          <Text style={styles.headSub}>Here for you</Text>
+          <Text style={styles.headSub}>Voice {voiceOn ? "on" : "off"}</Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -145,7 +140,7 @@ export default function ChatScreen() {
           />
           <Pressable
             accessibilityRole="button" accessibilityLabel="Speak instead"
-            onPress={() => router.push("/listen" as never)}
+            onPress={() => router.push("/listen")}
             style={({ pressed }) => [styles.micButton, pressed && { opacity: 0.8 }]}
           >
             <MicIcon size={24} color={colors.terraDeep} />
@@ -179,7 +174,6 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 22, backgroundColor: colors.terra,
     alignItems: "center", justifyContent: "center",
   },
-  avatarLetter: { fontFamily: font.heading, fontSize: 20, color: colors.white },
   headTitle: { fontFamily: font.heading, fontSize: 22, color: colors.ink },
   headSub: { fontFamily: font.bodyBold, fontSize: 14, color: colors.green },
 
@@ -203,7 +197,7 @@ const styles = StyleSheet.create({
 
   chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   chip: {
-    height: 44, paddingHorizontal: 16, borderRadius: 22,
+    minHeight: 44, paddingHorizontal: 16, borderRadius: 22,
     backgroundColor: colors.terraFaintBg, borderWidth: 1.5, borderColor: colors.fieldBorder,
     alignItems: "center", justifyContent: "center",
   },

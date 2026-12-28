@@ -1,97 +1,156 @@
-/* Medicine alarms that reach the lock screen: expo-notifications with a
-   high-importance channel, spoken + vibrating, with "I took it" and
-   "Remind me in 10 minutes" actions — exactly the mockup's M3 screen. */
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { Medicine, getState, setState, logEvent } from "./store";
+import { Medicine, getState, setState, logEvent, refreshMedicines } from "./store";
 
-export const MED_CATEGORY = "medicine-alarm";
+const CHANNEL = "medicine";
+const snoozeId = (id: string) => "snooze-" + id;
+const native = Platform.OS === "android" || Platform.OS === "ios";
+type Access = "granted" | "ask" | "denied" | "unsupported" | "unknown";
+export type ReminderStatus = { access: Access; scheduled: Set<string> };
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true, shouldPlaySound: true, shouldSetBadge: false,
-    shouldShowBanner: true, shouldShowList: true,
-  }),
-});
-
-export async function initAlarms() {
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync("medicine", {
-      name: "Medicine alarms",
-      importance: Notifications.AndroidImportance.MAX,
-      sound: "default",
-      vibrationPattern: [0, 400, 200, 400, 200, 400],
-      bypassDnd: true,
-      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    });
-  }
-  await Notifications.setNotificationCategoryAsync(MED_CATEGORY, [
-    { identifier: "TAKEN", buttonTitle: "I took it", options: { opensAppToForeground: false } },
-    { identifier: "SNOOZE", buttonTitle: "Remind me in 10 minutes", options: { opensAppToForeground: false } },
-  ]);
+function pending(id: unknown) {
+  refreshMedicines();
+  return getState().medicines.find(m => m.id === id && !m.takenToday);
 }
 
-export async function requestAlarmPermission(): Promise<boolean> {
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === "granted";
+export async function initAlarms() {
+  if (!native) return;
+  Notifications.setNotificationHandler({
+    handleNotification: async notification => {
+      const id = notification.request.content.data?.medId;
+      const show = !id || !!pending(id);
+      return {
+        shouldPlaySound: show, shouldSetBadge: false,
+        shouldShowBanner: show, shouldShowList: show,
+      };
+    },
+  });
+  if (Platform.OS === "android") {
+    await Notifications.setNotificationChannelAsync(CHANNEL, {
+      name: "Medicine reminders",
+      importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+      vibrationPattern: [0, 400, 200, 400],
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+    });
+  }
+}
+
+async function access(request = false): Promise<Access> {
+  if (!native) return "unsupported";
+  try {
+    const permission = request
+      ? await Notifications.requestPermissionsAsync()
+      : await Notifications.getPermissionsAsync();
+    if (!permission.granted) return permission.canAskAgain && !request ? "ask" : "denied";
+    if (permission.ios?.allowsAlert === false) return "denied";
+    if (Platform.OS === "android" && Number(Platform.Version) >= 26) {
+      const channel = await Notifications.getNotificationChannelAsync(CHANNEL);
+      if (!channel) return "unknown";
+      if (channel.importance === Notifications.AndroidImportance.NONE) return "denied";
+    }
+    return "granted";
+  } catch {
+    return "unknown";
+  }
+}
+
+export async function requestAlarmPermission() {
+  return await access(true) === "granted";
+}
+
+// A saved notification ID alone doesn't guarantee the OS still has the reminder.
+export async function checkReminders(): Promise<ReminderStatus> {
+  const state = await access();
+  if (state !== "granted") return { access: state, scheduled: new Set() };
+  try {
+    const requests = await Notifications.getAllScheduledNotificationsAsync();
+    return { access: state, scheduled: new Set(requests.map(r => r.identifier)) };
+  } catch {
+    return { access: "unknown", scheduled: new Set() };
+  }
+}
+
+// Keep medicine names off the lock screen. Recording a dose or snoozing
+// requires opening the app and reviewing the medicine first.
+function content(medId: string) {
+  return {
+    title: "Medicine reminder", body: "Open NAVI-VICA to review your medicine.",
+    sound: "default", data: { medId },
+  };
 }
 
 export async function scheduleMedicine(med: Medicine): Promise<string | null> {
+  if (!await requestAlarmPermission()) return null;
   try {
-    const id = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Time for your medicine",
-        body: med.name,
-        sound: "default",
-        categoryIdentifier: MED_CATEGORY,
-        data: { medId: med.id },
-        ...(Platform.OS === "android" ? { channelId: "medicine" } : {}),
-      },
+    return await Notifications.scheduleNotificationAsync({
+      identifier: med.notificationId || "daily-" + med.id,
+      content: content(med.id),
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: med.hour, minute: med.minute,
+        channelId: CHANNEL, hour: med.hour, minute: med.minute,
       },
     });
-    return id;
-  } catch { return null; }
-}
-
-export async function cancelMedicine(med: Medicine) {
-  if (med.notificationId) {
-    try { await Notifications.cancelScheduledNotificationAsync(med.notificationId); } catch {}
+  } catch {
+    return null;
   }
 }
 
-export async function snooze(medName: string, medId: string) {
+export async function cancelMedicine(med: Medicine) {
+  if (!native || !med.notificationId) return true;
   try {
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Time for your medicine", body: medName, sound: "default",
-        categoryIdentifier: MED_CATEGORY, data: { medId },
-        ...(Platform.OS === "android" ? { channelId: "medicine" } : {}),
+    await Notifications.cancelScheduledNotificationAsync(snoozeId(med.id));
+    await Notifications.cancelScheduledNotificationAsync(med.notificationId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function snooze(medId: string) {
+  if (await access() !== "granted" || !pending(medId)) return false;
+  try {
+    const id = await Notifications.scheduleNotificationAsync({
+      identifier: snoozeId(medId), content: content(medId),
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        channelId: CHANNEL, seconds: 600, repeats: false,
       },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 600 },
     });
-  } catch {}
+    if (!id) return false;
+    logEvent("alarm_snoozed", medId);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function markTaken(medId: string) {
+  if (!pending(medId)) return false;
   setState((s) => ({
     medicines: s.medicines.map((m) =>
       m.id === medId ? { ...m, takenToday: true, lastTaken: Date.now() } : m),
   }));
   logEvent("med_taken", medId);
+  if (native) void Notifications.cancelScheduledNotificationAsync(snoozeId(medId)).catch(() => {});
+  return true;
 }
 
-/** Wire the notification action buttons; call once at boot. */
 export function attachAlarmResponses(onOpenAlarm: (medId: string) => void) {
-  const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-    const medId = String(resp.notification.request.content.data?.medId ?? "");
-    const med = getState().medicines.find((m) => m.id === medId);
-    const action = resp.actionIdentifier;
-    if (action === "TAKEN" && med) markTaken(med.id);
-    else if (action === "SNOOZE" && med) snooze(med.name, med.id);
-    else if (medId) onOpenAlarm(medId); // notification body tapped → alarm screen
-  });
+  let last: string | undefined;
+  function open({ notification: { request, date } }: Notifications.NotificationResponse) {
+    const id = request.content.data?.medId;
+    if (typeof id !== "string") return;
+    Notifications.clearLastNotificationResponse();
+    // iOS reports seconds since epoch, Android reports milliseconds.
+    const delivered = new Date(date < 1e12 ? date * 1000 : date);
+    const key = request.identifier + ":" + date;
+    if (last === key || delivered.toDateString() !== new Date().toDateString() || !pending(id)) return;
+    last = key;
+    onOpenAlarm(id);
+  }
+  const sub = Notifications.addNotificationResponseReceivedListener(open);
+  const initial = Notifications.getLastNotificationResponse();
+  if (initial) open(initial);
   return () => sub.remove();
 }

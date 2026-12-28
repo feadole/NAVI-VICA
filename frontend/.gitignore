@@ -37,3 +37,7 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Local native exports and Metro cache
+dist-native/
+.metro-cache/

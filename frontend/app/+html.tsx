@@ -12,7 +12,7 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        <meta name="theme-color" content="#B5482A" />
+        <meta name="theme-color" content="#F6F7FC" />
         <meta name="description" content="NAVI-VICA — your warm voice companion for daily wellness and safety." />
         {/*
           Disable body scrolling on web to make ScrollView components work correctly.

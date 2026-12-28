@@ -1,5 +1,4 @@
-/* Fall detection from the phone's own accelerometer (expo-sensors):
-   a hard jolt within a quiet window triggers the M5 countdown screen. */
+/* Optional foreground motion check. A jolt can prompt a check-in. */
 import { Accelerometer } from "expo-sensors";
 import { logEvent } from "./store";
 
