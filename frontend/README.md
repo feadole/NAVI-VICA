@@ -1,14 +1,14 @@
-# NAVI-VICA mobile 2.5
+# NAVI-VICA web 2.6
 
 NAVI-VICA is a voice-first assistive companion for older adults and people with disabilities. VICA runs on the phone. Voice, chat, reading, walking directions and contacts are available without buying hardware. The optional NAVI-BI preview explores the communication modes of Adole Faith’s folding flying companion concept. It does not control physical hardware.
 
 ## A five-minute review
 
-Use fictional data during testing. Open the app in a supported mobile browser over HTTPS or in the native development build. Choose **Create account** on your first visit. Enter a preferred name, an email address and a unique password of at least eight characters. **Listen** reads the instructions aloud. The microphone stays off during sign-in. When you return, choose **Sign in**.
+Use fictional data and a full browser over HTTPS. Tap **Talk to VICA** once, grant access and say “Hello there”. Ask “Create an account” or type it. Confirm the name and approve the passkey prompt if supported. Say “Use email” for a password-based profile. VICA confirms the address and pauses listening before password entry. Select **Listen** for help. Sign back in at the same address using the same browser storage.
 
-Use **My account → Personalize VICA** to change the greeting and first shortcut. Use **Voice and accessibility** to set button announcements, vibration and speech. Say “Switch account” or open **My account**, then tap **Switch account** to lock the current profile. A second person can sign in or register. Returning to the first profile requires that person’s password.
+Use **My account → Personalize VICA** to change the greeting and first shortcut. Use **Voice and accessibility** to set button announcements, vibration and speech. Say “Switch account” or open **My account**, then tap **Switch account** to lock the current profile. Each person verifies their own identity.
 
-1. Tap the cyan microphone and allow speech input. Ask “What time is it?” and then “Repeat.” After a quiet interval say “Hey VICA, open chat.” Speak a request or type it, then use **Listen** to replay a reply. Say “stop listening” to end the session. The Stop button is always available during an active session.
+1. Start **Talk to VICA** if the microphone is off. Ask “What time is it?” and then “Repeat.” After a quiet interval say “Open chat.” Speak or type a request. Use **Listen** to replay a reply. Say “Stop listening” or press **Stop** to end the session.
 2. Ask “Read this” and point the rear camera at a test page. Cancel the countdown or let it scan. Try a photo or paste a paragraph in **Read text**. Pause, skip, change speed and replay. Check important words against the original. OCR can misread names, amounts or medicine labels.
 3. Say “Find a pharmacy”, “Plan a walk”, then “Start at Trafalgar Square, London” or “Use my location.” Listen to the matches, say “choose one” at each prompt and preview the steps. Say “start guidance” only when ready to share live GPS with this device. Try “how far”, “pause guidance”, “replan” and “stop guidance”. For public transport try “Bus to Victoria Station, London” and confirm the handoff in Maps.
 4. Say “Remind me to take vitamins at 8 AM.” VICA reads the draft back. Say “save reminder” or “cancel reminder”. Browser review saves a list entry. Notification delivery needs an installed native build, OS permission and a successful schedule.
@@ -19,6 +19,9 @@ Use **My account → Personalize VICA** to change the greeting and first shortcu
 
 9. Open **Distance** or ask “How far is this?” while stationary. On an iPhone this requires the native build and rear LiDAR. A compatible AR browser asks for a tap to start. Denying depth access or using an unsupported device must leave no distance displayed. Say “My step length is” followed by your measured number of centimeters. “Use meters only” clears the value.
 10. In **Settings**, try **Announce buttons**, **Test vibration** and the optional **Strong jolt alerts**. Do not stage a collision or fall. Simulate motion during testing. The browser may not support vibration. VICA has separate spoken warnings.
+
+11. Say “Open my care organizer”, “Add a note buy tea”, “Log a symptom sore throat”, or “Add appointment for dentist tomorrow at 3 PM”. Check the results. A saved appointment does not contact the provider or schedule an alert. The care summary excludes personal notes. Review before sharing.
+12. Say “Open communication”. Start live captions or type and speak a custom phrase. Try “Check on me in five minutes” and “I’m OK”. Check-ins are local reminders. Keep VICA open. **Safety** can check for some common scam warning signs in English. A negative result cannot establish that a message is genuine.
 
 ## Getting around by voice
 
@@ -38,7 +41,7 @@ The strong jolt alert checks for rapid changes in phone acceleration only while 
 
 ## Voice, reading and access
 
-The native build greets the user on Home. A browser may require a tap on the speaker first. One speech recognizer handles the wake phrase, commands and replies. A final transcript submits immediately. During replies the microphone pauses, then resumes. Tapping the mic while VICA speaks interrupts the reply. While VICA waits for its name, the speech service still processes audio. Use **Stop** for privacy. Sign-in pauses the session. The voice service may use the internet.
+On the web, choose **Talk to VICA** to start a session. The microphone pauses while VICA speaks, then resumes. Tap the microphone to interrupt the reply. No wake word is required while listening in the foreground. Partial speech cannot authorize sign-in, save a note or complete an action. If recognition cuts off after a greeting or request for help, VICA can still acknowledge it. The browser’s speech service may require a network connection. Selecting **Live captions** switches away from command listening. Caption text stays out of chat and clears on leaving.
 
 **Settings** offers an opt-in native start after the opening greeting and an experimental screen-locked session. Start a session while unlocked. It requires on-device recognition. Android 13+ uses a foreground microphone service with a stop notification. iOS requests background audio. Interruptions and OS restrictions can end the session. Locked requests are limited to simple local questions such as time, date and a joke. Browsers pause in the background. Powered-off phones cannot listen. Walking, camera and fall checks require the foreground.
 
@@ -65,7 +68,7 @@ npm run preview
 npm run export:native
 ```
 
-The native chat dependency downloads its runtime during installation. For web-only work, use `RNLLAMA_SKIP_POSTINSTALL=1 npm ci` if the native downloads are unavailable. The browser export in dist/web and dist/vercel.json forms a separate preview. Serve it over HTTPS with unknown page paths rewritten to index.html. The service worker caches only the static shell. Voice recognition, routing and initial OCR language downloads may require connectivity.
+The native chat dependency downloads its runtime during installation. For web-only work, use `RNLLAMA_SKIP_POSTINSTALL=1 npm ci` if the native downloads are unavailable. The browser export includes dist/web and dist/vercel.json. Serve it over HTTPS with unknown page paths rewritten to index.html. The service worker caches only the static shell. Voice recognition, routing and initial OCR language downloads may require connectivity.
 
 Use a custom native build for speech recognition, OCR, lock-screen sessions, alarms and inference. Expo Go lacks the required modules. Run `npx expo run:android` with the Android SDK or `npx expo run:ios` on a Mac with Xcode. For an authorized Expo project with signing configured, use the internal build profiles.
 

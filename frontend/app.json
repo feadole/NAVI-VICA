@@ -2,11 +2,11 @@
   "expo": {
     "name": "NAVI-VICA",
     "slug": "navi-vica",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "navi-vica",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
@@ -24,7 +24,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#0B1120"
+        "backgroundColor": "#F4F7FC"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
@@ -58,7 +58,7 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 110,
           "resizeMode": "contain",
-          "backgroundColor": "#0B1120"
+          "backgroundColor": "#F4F7FC"
         }
       ],
       [

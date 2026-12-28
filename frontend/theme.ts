@@ -1,15 +1,15 @@
 import { Platform } from "react-native";
 
 export const colors = {
-  bg: "#0B1120", card: "#141F33", cardBorder: "#293955", fieldBorder: "#465978",
-  ink: "#F5F9FF", muted: "#BAC9E1", faint: "#A4B6D0",
-  cyan: "#4BE8FE", rose: "#FF91A9", mint: "#6BF2BE",
-  terra: "#096985", terraDeep: "#60E6F9", terraSoft: "#173C50", terraFaintBg: "#102F41",
-  green: "#087062", greenDeep: "#70EBC7", greenSoft: "#103932",
-  red: "#BE2148", redSoft: "#472237", redFaint: "#301929",
-  purple: "#CEA5FF", purpleSoft: "#34264D", purpleFaint: "#271D38",
-  amber: "#FFCA72", amberDeep: "#FFDC99", amberSoft: "#392F23",
-  white: "#FFFFFF", lockBg: "#0B1120",
+  bg: "#F4F7FC", card: "#FFFFFF", cardBorder: "#D3DFED", fieldBorder: "#859CB5",
+  ink: "#112A47", muted: "#455C75", faint: "#526680",
+  cyan: "#1455AE", rose: "#A42539", mint: "#096250",
+  terra: "#1657AD", terraDeep: "#123F87", terraSoft: "#CDE1FB", terraFaintBg: "#E3EEFE",
+  green: "#146248", greenDeep: "#15593E", greenSoft: "#DDF2E8",
+  red: "#AF273A", redSoft: "#FBE7EA", redFaint: "#FCEEF0",
+  purple: "#355479", purpleSoft: "#DFEAF4", purpleFaint: "#EBF2F9",
+  amber: "#75490F", amberDeep: "#673C08", amberSoft: "#FAECD1",
+  white: "#FFFFFF", lockBg: "#132F3E",
 };
 
 const family = (name: string) => Platform.OS === "web" ? name + ", system-ui, Arial, sans-serif" : name;
@@ -19,7 +19,7 @@ export const font = {
 };
 
 export const radius = {
-  card: 22, tile: 24, chip: 18, pill: 29, round: 999,
+  card: 15, tile: 14, chip: 12, pill: 13, round: 999,
 };
 
 export const space = {

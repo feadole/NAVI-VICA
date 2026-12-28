@@ -12,7 +12,7 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        <meta name="theme-color" content="#0B1120" />
+        <meta name="theme-color" content="#F4F7FC" />
         <meta name="description" content="Talk to VICA, listen to a page or follow walking directions." />
         {/*
           Disable body scrolling on web to make ScrollView components work correctly.

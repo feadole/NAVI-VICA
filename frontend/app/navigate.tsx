@@ -37,7 +37,7 @@ const shortcuts = [
   { title: "Pharmacy", icon: "medkit", fg: colors.greenDeep, bg: colors.greenSoft, query: "Pharmacy near me" },
   { title: "Bus stop", icon: "bus", fg: colors.amber, bg: colors.amberSoft, query: "Bus stop near me" },
   { title: "Groceries", icon: "cart", fg: colors.purple, bg: colors.purpleSoft, query: "Grocery store near me" },
-  { title: "Park", icon: "leaf", fg: "#B0E18A", bg: "#293F2A", query: "Park near me" },
+  { title: "Park", icon: "leaf", fg: colors.greenDeep, bg: colors.greenSoft, query: "Park near me" },
   { title: "Hospital", icon: "business", fg: colors.rose, bg: colors.redFaint, query: "Hospital near me" },
 ] as const;
 

@@ -60,7 +60,7 @@ export function IconChip({ children, bg, size = 40 }: {
 }) {
   return (
     <View style={{
-      width: size, height: size, borderRadius: size / 2, backgroundColor: bg,
+      width: size, height: size, borderRadius: 11, backgroundColor: bg,
       alignItems: "center", justifyContent: "center", flexShrink: 0,
     }}>
       {children}
@@ -92,7 +92,7 @@ export function PillButton({ label, onPress, kind = "primary", icon, style, heig
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => [{
-        minHeight: height, paddingVertical: 9, borderRadius: height / 2, flexDirection: "row", gap: 10,
+        minHeight: height, paddingVertical: 9, borderRadius: 13, flexDirection: "row", gap: 10,
         alignItems: "center", justifyContent: "center", paddingHorizontal: 18,
       }, bg[kind], pressed && { opacity: 0.85 }, style]}>
       {icon}

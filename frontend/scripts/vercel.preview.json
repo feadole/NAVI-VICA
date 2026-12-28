@@ -4,10 +4,6 @@
   "outputDirectory": "web",
   "rewrites": [
     {
-      "source": "/classic/:path*",
-      "destination": "/classic/index.html"
-    },
-    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -29,8 +25,8 @@
   ],
   "redirects": [
     {
-      "source": "/classic",
-      "destination": "/classic/index.html",
+      "source": "/classic/:path*",
+      "destination": "/",
       "permanent": false
     }
   ]

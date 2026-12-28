@@ -1,10 +1,11 @@
 import React, { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { Stack, router } from "expo-router";
+import { Stack, router, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, Platform, StyleSheet, Text } from "react-native";
+import { View, AppState, ActivityIndicator, Platform, StyleSheet, Text } from "react-native";
+import { useWideWeb, WebNavigation } from "../components/WebNavigation";
 import { VoiceDock } from "../components/VoiceDock";
 import { mountConversation } from "../lib/conversation";
-import { mountSpeechActivation, mountScreenReader } from "../lib/speech";
+import { speak, mountSpeechActivation, mountScreenReader } from "../lib/speech";
 import { initializeAuth, getAccount, subscribeAuth, signOut } from "../lib/auth";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFonts } from "expo-font";
@@ -18,10 +19,33 @@ import { PillButton } from "../components/ui";
 import { loadState, lockProfile, getSaveWarning, getState, subscribe, refreshMedicines } from "../lib/store";
 import { initAlarms, attachAlarmResponses } from "../lib/alarms";
 import { onHealthAlert } from "../lib/health";
+import { cue } from "../lib/haptics";
 import { watchImpacts } from "../lib/motion";
 import { startFallDetection, stopFallDetection } from "../lib/fall";
 
 
+
+function CheckIns() {
+  const path = usePathname();
+  const at = useSyncExternalStore(subscribe, () => getState().profile.checkInAt);
+  const announced = React.useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!at || announced.current === at) return;
+    function check() {
+      if (!at || Date.now() < at || announced.current === at || getState().profile.checkInAt !== at) return;
+      if (AppState.currentState !== "active" || ["/sos", "/alarm", "/fall", "/pulse-alert", "/walk", "/account", "/setup"].includes(path)) return;
+      announced.current = at;
+      cue("warning");
+      if (path !== "/safety") router.navigate("/safety");
+      speak("It’s time to check in. Are you OK? Say I’m OK or open SOS.", {force:true});
+    }
+    const timer=setInterval(check,1000);
+    const sub=AppState.addEventListener("change",check);
+    check();
+    return () => {clearInterval(timer);sub.remove();};
+  }, [at,path]);
+  return null;
+}
 
 export default function RootLayout() {
   const embedded = Platform.OS === "web" && typeof document !== "undefined" && !!document.getElementById("vica-fonts");
@@ -34,6 +58,7 @@ export default function RootLayout() {
   const [failed,setFailed] = useState(false);
   const [retry,setRetry] = useState(0);
   const booted = !!account && account === loaded && initialized;
+  const wide = useWideWeb() && booted;
   const scope = booted ? account.id : "";
   const impacts = useSyncExternalStore(subscribe, () => !!getState().profile.impactAlerts);
   const fallEnabled = useSyncExternalStore(subscribe, () => !!getState().profile.fallDetectionEnabled);
@@ -98,9 +123,10 @@ export default function RootLayout() {
     </View>
   );
   return (
-    <View style={styles.canvas}>
-      <StatusBar style="light" />
-      <View style={styles.frame}>
+    <View style={[styles.canvas,wide && styles.desktop]}>
+      <StatusBar style="dark" />
+      {wide && <WebNavigation/>}
+      <View style={[styles.frame, !booted && {maxWidth:"100%"}, wide && styles.wide]}>
         {booted && saveError && <Text accessibilityRole="alert" style={[type.bodyBold,{padding:12,color:colors.rose}]}>
           Changes couldn’t be saved. Check your device storage before switching accounts.
         </Text>}
@@ -115,6 +141,9 @@ export default function RootLayout() {
             <Stack.Screen name="chat" dangerouslySingular />
             <Stack.Screen name="read" dangerouslySingular />
             <Stack.Screen name="tools" dangerouslySingular />
+            <Stack.Screen name="care" dangerouslySingular />
+            <Stack.Screen name="communication" dangerouslySingular />
+            <Stack.Screen name="safety" dangerouslySingular />
             <Stack.Screen name="detect" dangerouslySingular />
             <Stack.Screen name="distance" dangerouslySingular />
             <Stack.Screen name="listen" dangerouslySingular />
@@ -133,6 +162,7 @@ export default function RootLayout() {
             <Stack.Screen name="pulse-alert" options={{ gestureEnabled: false }} />
           </Stack.Protected>
         </Stack>
+        {booted && <CheckIns key={"timer-"+scope}/>}
         {booted && <VoiceDock key={scope}/>}
       </View>
     </View>
@@ -141,6 +171,8 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg },
-  canvas: { flex: 1, backgroundColor: "#060B16", alignItems: "center" },
-  frame: { flex: 1, backgroundColor: colors.bg, width: "100%", maxWidth: 620 },
+  canvas: { flex: 1, backgroundColor: "#E9EFF8", alignItems: "center" },
+  desktop:{flexDirection:"row",alignItems:"stretch",justifyContent:"center",backgroundColor:"#E6EDF7"},
+  wide:{maxWidth:900,paddingHorizontal:24,paddingVertical:16},
+  frame: { flex: 1, backgroundColor: colors.bg, width: "100%", maxWidth: 720 },
 });

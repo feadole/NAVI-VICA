@@ -6,10 +6,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, font } from "../theme";
 import { changeScreen, endVoice, pressMic, replay, useConversation } from "../lib/conversation";
+import { useWideWeb } from "./WebNavigation";
 import { language } from "../lib/languages";
 
 export function VoiceDock() {
   const path = usePathname();
+  const wide = useWideWeb();
   const insets = useSafeAreaInsets();
   const voice = useConversation();
   const [keyboard, setKeyboard] = useState(false);
@@ -33,10 +35,10 @@ export function VoiceDock() {
   ] as const;
   const ready = phase === "waiting";
   const status = phase === "thinking" ? "Thinking…" : speaking ? t.statusSpeaking : phase === "starting" ? "Connecting…"
-    : ready ? "Say “Hey VICA”" : enabled ? t.statusListening : "";
+    : ready ? "Listening for VICA" : enabled ? t.statusListening : "";
   const detail = voice.notice || voice.preview || (path !== "/home" && path !== "/chat" && active && path !== "/read" && !["/detect","/distance","/walk","/navigate"].includes(path) && voice.latest);
   const action = speaking ? "Interrupt and talk" : ready ? "Talk now" : enabled || voice.busy ? "Stop listening" : "Talk to VICA";
-  if (keyboard && !active) return null;
+  if ((keyboard && !active) || (wide && !active && !voice.notice)) return null;
   return (
     <View style={[styles.bar, {paddingBottom: Math.max(8,insets.bottom)}]}>
       {(active || !!voice.notice) && (
@@ -54,7 +56,7 @@ export function VoiceDock() {
           </Pressable>
         </View>
       )}
-      {!keyboard && <View style={styles.row}>
+      {!keyboard && !wide && <View style={styles.row}>
         {dock.map(([url,label,fill,outline]) => {
           if (url === "/mic") return (
             <View key={url} style={styles.micSlot}>
@@ -62,7 +64,7 @@ export function VoiceDock() {
                 accessibilityHint="Starts a conversation. After each reply VICA listens again. Say stop listening to end."
                 onPress={pressMic} spokenLabel={false} style={({pressed}) => [styles.mic,
                   {backgroundColor:speaking ? colors.rose : enabled ? colors.mint : colors.cyan},pressed && styles.dim]}>
-                <Ionicons name={speaking ? "volume-high" : enabled && !ready ? "stop" : "mic"} size={34} color={colors.bg} />
+                <Ionicons name={speaking ? "volume-high" : enabled && !ready ? "stop" : "mic"} size={28} color={colors.white} />
               </Pressable>
             </View>
           );
@@ -86,14 +88,14 @@ export function VoiceDock() {
 }
 
 const styles=StyleSheet.create({
-  bar:{backgroundColor:"#101A2C",borderTopWidth:1,borderColor:colors.cardBorder},
-  row:{flexDirection:"row",alignItems:"center",paddingHorizontal:5,paddingTop:6,minHeight:78},
+  bar:{backgroundColor:colors.card,borderTopWidth:1,borderColor:colors.cardBorder},
+  row:{flexDirection:"row",alignItems:"center",paddingHorizontal:5,paddingTop:6,minHeight:69},
   tab:{alignItems:"center",justifyContent:"center",flex:1,gap:5,minHeight:58},
   label:{fontFamily:font.bodyBold,fontSize:14,textAlign:"center"},
   dim:{opacity:.65},
   micSlot:{width:78,alignItems:"center",justifyContent:"center"},
-  mic:{borderRadius:38,width:74,height:74,alignItems:"center",justifyContent:"center",borderWidth:4,borderColor:"#193F50",
-    shadowColor:colors.cyan,shadowOffset:{width:0,height:1},shadowRadius:14,shadowOpacity:.23,elevation:4},
+  mic:{borderRadius:38,width:60,height:60,alignItems:"center",justifyContent:"center",
+    borderWidth:1,borderColor:"transparent"},
   status:{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:17,paddingTop:7,paddingBottom:4},
   mode:{fontFamily:font.bodyBold,fontSize:16,color:colors.mint},
   caption:{fontFamily:font.body,fontSize:16,color:colors.ink},

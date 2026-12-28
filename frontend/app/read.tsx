@@ -223,6 +223,6 @@ const styles = StyleSheet.create({
   progress: { paddingVertical: 46, gap: 14 },
   camera: { height: 310, backgroundColor: colors.lockBg, borderRadius: 20, overflow: "hidden", justifyContent: "center", alignItems: "center" },
   frame: { position: "absolute", inset: 25, borderRadius: 10, borderColor: colors.cyan, borderWidth: 3 },
-  count: { color: colors.white, backgroundColor: colors.bg, textAlign: "center", fontSize: 36,
+  count: { color: colors.white, backgroundColor: colors.lockBg, textAlign: "center", fontSize: 36,
     fontFamily: font.heading, minWidth: 62, borderRadius: 30, padding: 6 },
 });

@@ -8,6 +8,9 @@ export type Medicine = {
 };
 export type Vitals = { pulse: number | null; sys: number | null; dia: number | null; at: number | null; source: "bracelet" | "manual" | null };
 export type Profile = {
+  care?: import("./care").CareData;
+  phrases?: string[];
+  checkInAt?: number;
   name: string; conditions: string[]; language: string;
   textScale: number; voiceRate: number; setupDone: boolean;
   permissions: Record<string, boolean>;

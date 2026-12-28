@@ -48,7 +48,7 @@ export default function Account() {
           </View>
           <View style={{flex:1,gap:3}}>
             <Text accessibilityRole="header" style={type.h3}>{name}</Text>
-            <Text selectable style={type.body}>{account.email}</Text>
+            {account.email ? <Text selectable style={type.body}>{account.email}</Text> : <Text style={type.body}>Device sign-in</Text>}
           </View>
         </View>
         <Text style={type.sub}>{device ? "This account and its encrypted profile stay on this device." +
@@ -59,7 +59,7 @@ export default function Account() {
         icon={<Ionicons name="options-outline" size={23} color={colors.cyan}/>} right={chevron}/>
       <Row title="Voice and accessibility" subtitle="Speech, language, button feedback and vibration" right={chevron}
         icon={<Ionicons name="volume-high" size={23} color={colors.cyan}/>} onPress={()=>router.navigate("/settings")}/>
-      <Text style={type.body}>Switching accounts signs you out and clears the current conversation. Each person uses their own password.</Text>
+      <Text style={type.body}>Switching accounts signs you out and clears the current conversation. Each person verifies their own identity.</Text>
       {!!error && <Text style={[type.body,{color:colors.rose}]} accessibilityRole="alert">{error}</Text>}
       {busy ? <ActivityIndicator size="large" color={colors.cyan} /> : <>
         {error.startsWith("Some changes") ? <>

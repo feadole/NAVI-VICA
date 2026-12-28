@@ -11,7 +11,7 @@ type Events = {
   start: Event;
   end: Event;
   error: Event & { error: string };
-  result: { isFinal: boolean; results: SpeechRecognitionResult };
+  result: { isFinal: boolean; results: { transcript: string }[] };
 };
 
 function recognitionAPI() {
@@ -39,8 +39,14 @@ export function createRecognizer() {
       const handler = (event: Event) => {
         if (name === "result") {
           const { results, resultIndex } = event as Event & { resultIndex: number; results: SpeechRecognitionResultList };
-          const result = results[resultIndex];
-          if (result?.length) fn({ isFinal: result.isFinal, results: result } as Events[K]);
+          // A single event can contain several updated segments, including
+          // a trailing interim hypothesis. Only submit finalized words.
+          const first = Number.isInteger(resultIndex) ? resultIndex : 0;
+          const changed = Array.from(results).slice(first);
+          const finalized = changed.filter(row => row?.isFinal && row[0]?.transcript?.trim());
+          const segments = finalized.length ? finalized : changed;
+          const transcript = segments.map(row => row?.[0]?.transcript?.trim()).filter(Boolean).join(" ");
+          if (transcript) fn({ isFinal: !!finalized.length, results: [{transcript}] } as Events[K]);
         } else fn(event as Events[K]);
       };
       engine.addEventListener(name, handler);

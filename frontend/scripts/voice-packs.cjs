@@ -1,9 +1,9 @@
-// Compile the repository's speech strings into a self-contained mobile asset.
-// Run in the full checkout when the web language packs change.
+// Compile the repository's speech strings into a self-contained app asset.
+// Run in the full checkout when the shared language packs change.
 const fs = require("node:fs");
 const vm = require("node:vm");
 const path = require("node:path");
-const web = path.resolve(__dirname, "../../web");
+const web = path.resolve(__dirname, "./languages");
 const context = vm.createContext({});
 const read = name => fs.readFileSync(path.join(web, name), "utf8");
 vm.runInContext(read("i18n.js") + "\nthis.catalog = I18N;", context);

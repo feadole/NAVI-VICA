@@ -27,10 +27,10 @@ export function VoiceWave({active,height}:{active:boolean;height:number}) {
     return () => sub.remove();
   },[]);
   useEffect(() => {
-    if (!focused || still) { scale.setValue(1); return; }
-    const sequence = active ? [.63,1.03,.82,1,.73,.98] : [.88,1];
+    if (!focused || !active || still) { scale.setValue(1); return; }
+    const sequence = [.76,1.02,.86,1,.82,.98];
     const loop = Animated.loop(Animated.sequence(sequence.map(toValue =>
-      Animated.timing(scale,{toValue,duration:active ? 290 : 2200, useNativeDriver:true,isInteraction:false}))));
+      Animated.timing(scale,{toValue,duration:390, useNativeDriver:true,isInteraction:false}))));
     loop.start();
     return () => loop.stop();
   },[active, focused, scale, still]);
@@ -42,10 +42,10 @@ export function VoiceWave({active,height}:{active:boolean;height:number}) {
             <LinearGradient id={spectrum} x1="0%" y1="0%" x2="100%" y2="0%">
               <Stop offset="0" stopColor="#4889F8" stopOpacity=".05"/>
               <Stop offset=".2" stopColor="#458DFF"/>
-              <Stop offset=".43" stopColor="#23D9FF"/>
-              <Stop offset=".58" stopColor="#67FFEE"/>
-              <Stop offset=".81" stopColor="#49C2FA"/>
-              <Stop offset="1" stopColor="#1EA4BC" stopOpacity=".1"/>
+              <Stop offset=".43" stopColor="#6FACFC"/>
+              <Stop offset=".58" stopColor="#BBDBFF"/>
+              <Stop offset=".81" stopColor="#659EEB"/>
+              <Stop offset="1" stopColor="#487DC6" stopOpacity=".1"/>
             </LinearGradient>
           </Defs>
           {contours.map((d,i) => <Path key={i} d={d} stroke={"url(#"+spectrum+")"} strokeWidth={i%8===0?1.55:.92} fill="none" opacity={i%8===0?.96:.64} />)}

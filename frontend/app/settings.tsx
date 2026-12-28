@@ -89,7 +89,7 @@ export default function SettingsScreen() {
         </Card>
         <Card style={styles.section}>
           <SectionLabel>Voice sessions</SectionLabel>
-          <Text style={type.body}>Tap the microphone once. After each reply VICA listens again. After a pause, say “Hey VICA”. Say “stop listening” to finish.</Text>
+          <Text style={type.body}>Tap the microphone once. VICA listens again after each reply, even after a quiet pause. Try “hello” or “I need help”. Say “stop listening” to finish.</Text>
           <Text style={type.sub}>Your speech service may process audio online. Document text stays out of the chat. Open Account to enter sign-in details privately.</Text>
           <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
             <Text style={[type.bodyBold,{flex:1}]}>Read typed replies aloud</Text>

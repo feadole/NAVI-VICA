@@ -2,8 +2,10 @@ import { router } from "expo-router";
 import { localReply } from "./localChat";
 import { askVica } from "./api";
 import { getState, setState } from "./store";
-import { language, introduction } from "./languages";
+import { language, languages, introduction } from "./languages";
+import { canVibrate, cue } from "./haptics";
 import { handleContactRequest } from "./contactVoice";
+import { handleCareRequest } from "./careVoice";
 import { handleCompanionCommand } from "./companion";
 import { requestedDestination, requestedTransit, queueDestination } from "./directions";
 import { handleReaderCommand, queueReading, queueScan } from "./reading";
@@ -11,7 +13,7 @@ import { asksForDistance, handleDistanceCommand, queueDistance, stepCommand } fr
 import { handleGuidanceCommand, startsGuidance } from "./guidance";
 import { handleMedicineCommand, prepareMedicine } from "./medicineVoice";
 import { handleCameraCommand, queueCamera, sceneRequest } from "./cameraVoice";
-import { parseReminder } from "./voiceCommands";
+import { appScreenRequest, checkInMinutes, conversationRequest, parseReminder } from "./voiceCommands";
 import { lastSpoken } from "./speech";
 
 const translated:Record<string,string> = {
@@ -27,6 +29,11 @@ const russian:Record<string,string> = {
   "стоп":"stop listening","навигация":"navigate","лекарства":"medicines","настройки":"settings",
   "моя учётная запись":"my account","открой чат":"open chat","помоги мне":"emergency",
   "главный экран":"home screen","который час":"what time is it","привет":"hello",
+};
+const languageNames:Record<string,string> = {
+  en:"english", ru:"russian", tr:"turkish", ar:"arabic", fr:"french", de:"german", es:"spanish",
+  pt:"portuguese", zh:"chinese", ja:"japanese", ko:"korean", hi:"hindi", it:"italian", nl:"dutch",
+  sv:"swedish", pl:"polish", uk:"ukrainian", fa:"persian",
 };
 
 export function commandText(raw:string) {
@@ -56,6 +63,7 @@ const screenLabels: Record<string,string> = {
   "/navi-bi":"NAVI-BI. Say try a check-in, or choose a communication setup.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
   "/read":"Reader", "/walk":"Walking directions", "/navigate":"Navigate", "/meds":"Medicines",
   "/health":"Health", "/pair":"Wearable demo", "/sos":"Get help", "/detect":"Camera", "/distance":"Distance. Stay in place. Say measure distance.", "/setup":"Personalize",
+  "/care":"Personal care", "/safety":"Safety", "/communication":"Communication",
 };
 export function screenLabel(path:string) {
   return screenLabels[path] || "NAVI-VICA";
@@ -64,18 +72,77 @@ export function screenLabel(path:string) {
 // Actions from OCR, external links or generated answers are never executed.
 // A null reply means the focused tool owns speech feedback for this command.
 export async function handleUtterance(raw:string, path:string, history: Exchange[]):Promise<string|null> {
-  const text = commandText(raw);
+  const text = commandText(appScreenRequest(conversationRequest(raw)));
   const c = text.toLowerCase().replace(/[.!?]+$/, "").trim();
   const { profile, medicines } = getState();
   const { labels, answers } = language();
   const named = (label:string, hint:string) => profile.language === "en" ? hint : label;
   const previous = history.filter(m => m.from === "vica").at(-1)?.text;
-  const contact = handleContactRequest(raw, path);
+  const contact = handleContactRequest(text, path);
   if (contact !== undefined) return contact;
+  const cancelCheckIn = /^(?:cancel|stop|end|dismiss) (?:my |the )?(?:safety )?check[ -]?in(?: timer)?$/.test(c);
+  if (profile.checkInAt !== undefined && (cancelCheckIn || /^i(?:['’]?m| am) (?:ok|okay)$/.test(c))) {
+    setState(s => ({ profile: { ...s.profile, checkInAt: undefined } }));
+    return "Check-in cancelled. Nobody was contacted.";
+  }
   if (path === "/navi-bi" && handleCompanionCommand(text)) return null;
-  if (/^(?:sos|help me|call(?: .+)?|ring .+|phone my .+|ambulance|emergency(?: .+)?|112|911|999|i fell|i need help)$/.test(c)) {
+  if (cancelCheckIn) return "There’s no active check-in.";
+  if (/^(?:sos|help me(?: now)?|call(?: .+)?|ring .+|phone my .+|ambulance|emergency(?: .+)?|112|911|999|i fell|i need (?:some |urgent |immediate )?help(?: now| right now)?|i(?:'m|’m| am) in danger)$/.test(c)) {
     router.navigate("/sos");
-    return named(labels.tileSos, "I’ve opened emergency help. Choose a number to call. Nobody has been contacted.");
+    return named(labels.tileSos, "I’m here. Emergency help is open. Say “call” and a saved name, or choose a number. Nobody has been contacted.");
+  }
+  if (/^(?:hey|hello|hi)(?: there)?$|^good (?:morning|afternoon|evening)$|^(?:are you (?:still )?(?:there|listening|awake)|can you (?:still )?hear me|do you hear me|anyone there|talk to me)$/.test(c))
+    return named(introduction(), "I’m here. How can I help?");
+  if (/^(?:can you help(?: me)?|what can i (?:say|ask)|i need (?:some )?assistance|help me use (?:vica|this app)|what do i do)$/.test(c))
+    return "I can read a document, find a place, set a reminder or open emergency help. Say “read this”, “find a pharmacy”, or “I need help”.";
+  if (/^(?:say (?:hello|hi)|say hello to me)$/.test(c)) return salutation() + ". How can I help?";
+  if (/^(?:my )?(?:care(?: organi[sz]er)?|personal care)$/.test(c)) {
+    router.navigate("/care");
+    return "Care organizer. Say “open notes”, “appointments”, “health card” or “symptom log”.";
+  }
+  if (/^personali[sz]e(?: vica)?$/.test(c)) {
+    router.navigate("/setup");
+    return "Personalize VICA. The microphone is off while you edit your profile.";
+  }
+  const care = handleCareRequest(text);
+  if (care !== undefined) return care;
+  const minutes = checkInMinutes(c);
+  if (minutes !== null) {
+    router.navigate("/safety");
+    if (minutes === "invalid") return "The timer hasn’t changed. Say “check on me in 10 minutes”. Choose 1 to 120 whole minutes.";
+    const checkInAt = Date.now() + minutes * 60_000;
+    setState(s => ({ profile: { ...s.profile, checkInAt } }));
+    return "Check-in set for " + minutes + (minutes === 1 ? " minute." : " minutes.")
+      + " Keep VICA open. Say “I’m OK” to cancel. Nobody is contacted automatically.";
+  }
+  if (/^(?:(?:start|use|enable|turn on) )?(?:communication|(?:live )?captions|quick speak|aac|speech to text|text to speech)$/.test(c)) {
+    router.navigate("/communication");
+    return "Communication. Choose Live captions to follow speech or Quick speak to say a phrase aloud.";
+  }
+  if (/^(?:safety|safety tools|(?:start |set up |try )?(?:a )?(?:safety )?check[ -]?ins?|scam check(?:er)?|message checker|check (?:this|a|my) (?:suspicious )?(?:text|message)(?: for scams?)?|is this a scam)$/.test(c)) {
+    router.navigate("/safety");
+    return "Safety. Choose a check-in or check a suspicious message.";
+  }
+  if (/^(?:use|turn on|turn off|enable|disable|mute|unmute) (?:voice replies|typed replies|spoken replies|chat voice|read typed replies aloud)$/.test(c)
+    || /^(?:(?:please )?read (?:your |my )?(?:typed |chat )?(?:answers|replies|responses) (?:aloud|out loud)|stop reading (?:typed |chat )?replies(?: aloud)?)$/.test(c)) {
+    const voiceReplies = !/^(?:turn off|disable|mute|stop)/.test(c);
+    setState(s=>({profile:{...s.profile,voiceReplies}}));
+    return voiceReplies ? "I’ll read chat replies aloud." : "Chat replies are muted. Voice requests still get spoken answers.";
+  }
+  if (/^(?:turn on|turn off|enable|disable|test) (?:the )?(?:vibration|vibrations|haptics|haptic feedback)$/.test(c)) {
+    if (!canVibrate()) return "Vibration isn’t supported here. You can still use spoken feedback.";
+    if (c.startsWith("test")) return cue("turn",true) ? "I requested a test vibration." : "Vibration is unavailable right now.";
+    const hapticFeedback = /^(turn on|enable)/.test(c);
+    setState(s=>({profile:{...s.profile,hapticFeedback}}));
+    return hapticFeedback ? "Vibration on." : "Vibration off.";
+  }
+  const requestedLanguage = c.match(/^(?:speak in|(?:change|set|switch) (?:my |the )?(?:speech )?language to) (.+)$/)?.[1];
+  if (requestedLanguage) {
+    const code = Object.keys(languages).find(code =>
+      [code,languages[code].label.toLowerCase(),languageNames[code]].includes(requestedLanguage));
+    if (!code) return "I couldn’t match that language. Open Settings for the list of available speech languages.";
+    setState(s=>({profile:{...s.profile,language:code}}));
+    return introduction();
   }
   const step = stepCommand(c);
   if (step !== null) {
@@ -91,8 +158,8 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   }
   if (/^(?:is (?:it|the (?:way|path|road)) (?:safe|clear)|can i (?:walk|cross|move|step|go) (?:forward|ahead|here|now)|is it safe to (?:go|walk|cross|move|step)(?: .*)?)$/.test(c))
     return "I can’t confirm a safe path or crossing. Pause and check with your mobility aid or ask for help.";
-  if (/^(?:turn on|enable|turn off|disable) (?:button announcements|spoken buttons|button feedback)$/.test(c)) {
-    const announceButtons = /^(turn on|enable)/.test(c);
+  if (/^(?:(?:turn on|enable|turn off|disable) (?:button announcements|spoken buttons|button feedback|announce buttons)|(?:stop announcing|announce|read|say) (?:the )?button(?:s| names| labels)(?: aloud)?)$/.test(c)) {
+    const announceButtons = !/^(turn off|disable|stop)/.test(c);
     setState(s=>({profile:{...s.profile,announceButtons}}));
     return "Button announcements " + (announceButtons ? "on." : "off.");
   }
@@ -119,11 +186,11 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (/^(?:what is|who is|tell me about) navi[ -]?b(?:i|ee)?$/.test(c)) {
     return "NAVI-BI is a folding flying companion concept. VICA runs on the phone. Say open NAVI-BI to try its captions, voice and vibration.";
   }
-  if (/\b(sign in|sign up|log in|login|log out|sign out|my account|open account|switch (?:account|profile|user)s?|change (?:account|profile|user)s?|register|create an account)\b/.test(c)) {
+  if (/^(?:sign (?:me )?(?:in|up|out)|log (?:me )?(?:in|out)|login|logout|my account|open account|(?:switch|change) (?:my |the )?(?:account|profile|user)s?|register|create (?:an |a new )?account)(?: for me)?$/.test(c)) {
     router.navigate("/account");
     return "My account. The microphone is paused. Choose Switch account or Sign out.";
   }
-  if (/^(read this|read it|read (?:a |the |my )?(?:label|letter|document|page|sign)|scan(?: this| (?:a |the )?(?:page|letter|text|document))?|what does (?:this|that) say)$/.test(c)) {
+  if (/^(read this|read it|read (?:a |the |my |that |this )?(?:label|letter|document|page|sign)|scan(?: this| (?:a |the |this |my )?(?:page|letter|text|document))?|what does (?:this|that) say)$/.test(c)) {
     queueScan(); router.navigate("/read"); return null;
   }
   const read = text.match(/^read(?: aloud| to me)?[:\s]+(.+)/i);
@@ -148,6 +215,10 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
       const date = new Date(); date.setHours(m.hour,m.minute);
       return m.name + " at " + clock(date);
     }).join(". ") + ".";
+  }
+  if (/^(?:go (?:back )?home|back to home)$/.test(c) && path !== "/navigate" && path !== "/walk") {
+    router.dismissTo("/home");
+    return "Home screen. For directions to your address, say “navigate home”.";
   }
   if (/^(?:go to |open )?(?:home screen|main screen|home page|home)$/.test(c)) {
     router.dismissTo("/home"); return labels.barHome;
@@ -183,15 +254,14 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (/\b(all tools|show tools|what can you do|how do i use|how does this work|help$)\b/.test(c)) {
     router.navigate("/tools"); return "Try “read this”, “find a pharmacy”, “open chat” or “what medicines do I have?” Say “repeat” to hear that again.";
   }
-  if (/^(?:what(?:.s| is)? (?:the )?time|tell me (?:the )?time|time|current time)\b/.test(c)) return choose(answers.time).replace("{time}",clock(new Date()));
-  if (/\b(what day|date|today.s date)\b/.test(c)) return choose(answers.date).replace("{date}",new Date().toLocaleDateString(language().tts,{weekday:"long",month:"long",day:"numeric"}));
+  if (/^(?:what(?:.s| is)? (?:the )?time|tell me (?:the |what )?time|time|current time)\b/.test(c)) return named(choose(answers.time),"It’s {time}.").replace("{time}",clock(new Date()));
+  if (/\b(what day|date|today.s date)\b/.test(c)) return named(choose(answers.date),"Today is {date}.").replace("{date}",new Date().toLocaleDateString(language().tts,{weekday:"long",month:"long",day:"numeric"}));
   if (/\b(joke|make me laugh)\b/.test(c)) return choose(answers.joke);
-  if (/^(hello|hey|hi|good (morning|afternoon|evening))\b/.test(c)) return profile.language === "en" ? salutation()+". How are you feeling today?" : introduction();
   if (/how are you/.test(c)) return profile.language === "en" ? "I’m here and ready to listen. How’s your day going?" : choose(answers.howareyou);
   if (/\bthanks?\b/.test(c)) return profile.language === "en" ? "You’re welcome. What else can I help with?" : choose(answers.thanks);
   if (/who are you|your name/.test(c)) return "I’m VICA, your voice assistant. You can speak, type or ask me to read something aloud.";
   if (/what.s my name|what is my name/.test(c)) return profile.name ? "You asked me to call you " + profile.name + "." : "Tell me your name by saying “my name is” and your first name.";
-  const name = text.match(/^my name is\s+([\p{L} ’'-]{1,40})[.!]?$/iu);
+  const name = text.match(/^(?:my name is|(?:set|change) my name to)\s+([\p{L} ’'-]{1,40})[.!]?$/iu);
   if (name) {
     setState({profile:{...profile,name:name[1].trim()}});
     return "Nice to meet you, " + name[1].trim() + ". What would you like to do?";

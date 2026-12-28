@@ -1,25 +1,28 @@
 import React, { useSyncExternalStore } from "react";
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Pressable } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { WaveMark } from "../components/VoiceOrb";
-import { VoiceWave } from "../components/VoiceWave";
+import { useWideWeb } from "../components/WebNavigation";
+import { TalkPanel } from "../components/TalkPanel";
 import { colors, font, space } from "../theme";
 import { getState, subscribe } from "../lib/store";
 import { getAccount, subscribeAuth } from "../lib/auth";
 import { actions } from "../lib/actions";
 import { language, introduction } from "../lib/languages";
 import { greeting, salutation } from "../lib/brain";
-import { pressMic, replay, useConversation } from "../lib/conversation";
+import { editDraft, pressMic, replay, send, useConversation } from "../lib/conversation";
 
 export default function Home() {
+  const wide = useWideWeb();
   const {height,width,fontScale} = useWindowDimensions();
   const {profile, medicines} = useSyncExternalStore(subscribe,getState);
   const account = useSyncExternalStore(subscribeAuth,getAccount);
   const voice = useConversation();
   const { labels } = language();
+  const canSend = !!voice.draft.trim() && !voice.busy;
   const active = voice.enabled || voice.phase === "speaking" || voice.busy;
   const small = height < 730 || active;
   const tiny = height < 625;
@@ -29,13 +32,13 @@ export default function Home() {
   const tools = [...actions].sort((a,b)=>Number(b.path===first)-Number(a.path===first));
   const pending = medicines.filter(m=>!m.takenToday).length;
   const hasMessage = voice.thread.length > 1;
-  const question = hasMessage ? voice.latest : profile.language === "en" ? "What’s on your mind?" : introduction();
+  const question = hasMessage ? voice.latest : profile.language === "en" ? "How can I help today?" : introduction();
   const headline = voice.phase === "listening" ? labels.statusListening :
-    voice.phase === "waiting" ? "Say “Hey VICA”" : voice.busy ? "One moment…" :
+    voice.phase === "waiting" ? "Listening for VICA" : voice.busy ? "One moment…" :
     voice.phase === "speaking" ? labels.statusSpeaking : salutation();
   return (
     <SafeAreaView style={styles.screen} edges={["top","left","right"]}>
-      <View style={[styles.top, width<355 && {paddingHorizontal:12,gap:6,paddingTop:6}]}>
+      {!wide && <View style={[styles.top, width<355 && {paddingHorizontal:12,gap:6,paddingTop:6}]}>
         <View style={styles.brand}>
           <WaveMark size={width<355?24:30} color={colors.cyan} />
           <Text style={[styles.wordmark,width<355&&{fontSize:15}]}>NAVI-VICA</Text>
@@ -49,21 +52,30 @@ export default function Home() {
           onPress={()=>router.push("/account")}>
           <Ionicons name={account?"person":"person-outline"} size={21} color={colors.ink}/>
         </Pressable>
-      </View>
+      </View>}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={[styles.hero,{paddingVertical:tiny?0:small?12:20}]}>
-          <Text accessibilityRole="header" style={[styles.title,{fontSize:(width<365?26:32)*scale}]}>{headline}</Text>
+          <Text accessibilityRole="header" style={[styles.title,{fontSize:(width<365?25:30)*scale}]}>{headline}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={hasMessage?"Read latest reply":"Hear greeting"}
             onPress={()=>replay(hasMessage?voice.latest:greeting())} style={styles.question}>
             <Text style={[styles.questionText,{fontSize:18*scale}]} numberOfLines={4}>{question}</Text>
             <Ionicons name="volume-high-outline" color={colors.cyan} size={21}/>
           </Pressable>
-          <Pressable style={({pressed})=>[styles.wave,pressed&&styles.dim]}
-            accessibilityRole="button" accessibilityLabel={active?"Voice control":"Start talking to VICA"}
-            onPress={pressMic} spokenLabel={false}>
-            <VoiceWave active={active} height={tiny?55:small?100:Math.min(170,height*.19)} />
-          </Pressable>
-          {!active && <Text style={styles.hint}>{tiny?"Tap the mic once to talk":"Tap the mic once to start a conversation"}</Text>}
+          <View style={{width:"100%",paddingHorizontal:space.screen,paddingTop:tiny?4:14}}>
+            <TalkPanel active={active} onPress={pressMic} small={small}
+              label={active ? voice.phase === "speaking" ? "Interrupt and talk" : "Stop listening" : "Talk to VICA"}
+              hint={active ? (voice.preview || headline) : wide ? "Ask a question or say what you’d like to do" : "Or type a request in Chat"}/>
+            {wide && <View style={styles.compose}>
+              <Ionicons name="chatbubble-outline" color={colors.muted} size={22}/>
+              <TextInput value={voice.draft} onChangeText={editDraft} style={styles.request}
+                returnKeyType="send" onSubmitEditing={()=>void send(voice.draft)}
+                accessibilityLabel="Message VICA" placeholder="Type a message to VICA" placeholderTextColor={colors.faint}/>
+              <Pressable accessibilityRole="button" accessibilityLabel="Send message" disabled={!canSend}
+                style={styles.submit} onPress={()=>void send(voice.draft)}>
+                <Ionicons name="arrow-up-circle" size={34} color={canSend?colors.cyan:colors.fieldBorder}/>
+              </Pressable>
+            </View>}
+          </View>
         </View>
         <View style={styles.tools}>
           <View style={styles.section}>
@@ -105,24 +117,25 @@ const styles=StyleSheet.create({
   top:{flexDirection:"row",alignItems:"center",gap:10,paddingHorizontal:space.screen,paddingTop:12,paddingBottom:6},
   brand:{flex:1,alignItems:"center",flexDirection:"row",gap:8},
   wordmark:{fontFamily:font.heading,fontSize:18,letterSpacing:.5,color:colors.ink,flexShrink:1},
-  navi:{flexDirection:"row",alignItems:"center",gap:3,borderRadius:24,backgroundColor:colors.terraFaintBg,paddingHorizontal:12,minHeight:44},
+  navi:{flexDirection:"row",alignItems:"center",gap:3,borderRadius:10,backgroundColor:colors.card,paddingHorizontal:12,minHeight:44},
   naviText:{fontFamily:font.bodyBold,color:colors.cyan,fontSize:16},
   profile:{borderRadius:24,width:44,height:44,alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:colors.fieldBorder,backgroundColor:colors.card},
-  hero:{flexGrow:1,justifyContent:"center",alignItems:"center"},
-  title:{fontFamily:font.heading,letterSpacing:-.9,color:colors.ink,textAlign:"center",paddingHorizontal:18},
-  question:{flexDirection:"row",gap:8,paddingHorizontal:23,minHeight:45,alignItems:"center",justifyContent:"center"},
-  questionText:{fontFamily:font.body,color:colors.muted,textAlign:"center",flexShrink:1},
-  wave:{width:"100%"},
-  hint:{textAlign:"center",fontFamily:font.body,fontSize:16,color:colors.muted,paddingHorizontal:20,paddingTop:6},
+  hero:{flexGrow:1,justifyContent:"center",alignItems:"flex-start"},
+  title:{fontFamily:font.heading,letterSpacing:-.9,color:colors.ink,textAlign:"left",paddingHorizontal:20},
+  question:{flexDirection:"row",gap:8,paddingHorizontal:20,minHeight:45,alignItems:"center",justifyContent:"center"},
+  questionText:{fontFamily:font.body,color:colors.muted,textAlign:"left",flexShrink:1},
+  compose:{flexDirection:"row",alignItems:"center",paddingLeft:20,gap:12,marginTop:14,borderRadius:14,backgroundColor:colors.card,borderColor:colors.fieldBorder,borderWidth:1},
+  request:{flex:1,minHeight:58,color:colors.ink,fontFamily:font.body,fontSize:18},
+  submit:{minHeight:56,width:60,alignItems:"center",justifyContent:"center"},
   tools:{paddingHorizontal:space.screen,gap:7},
   section:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},
   sectionTitle:{fontFamily:font.heading,letterSpacing:-.35,color:colors.ink,flexShrink:1},
   all:{flexDirection:"row",gap:3,minHeight:44,alignItems:"center"},
   allText:{fontFamily:font.bodyBold,color:colors.cyan,fontSize:16},
   grid:{flexDirection:"row",flexWrap:"wrap",gap:12},
-  tile:{flexGrow:1,gap:7,borderRadius:21,justifyContent:"space-between",borderWidth:1,borderColor:colors.cardBorder},
+  tile:{flexGrow:1,gap:7,borderRadius:14,justifyContent:"space-between",borderWidth:1,borderColor:colors.cardBorder},
   row:{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start"},
-  symbol:{borderRadius:14,alignItems:"center",justifyContent:"center"},
+  symbol:{borderRadius:10,alignItems:"center",justifyContent:"center"},
   tileLabel:{color:colors.ink,fontFamily:font.heading,letterSpacing:-.35},
   pending:{fontSize:16,fontFamily:font.bodyBold,color:colors.amber},
   dim:{opacity:.7},

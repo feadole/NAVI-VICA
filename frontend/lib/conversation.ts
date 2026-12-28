@@ -4,10 +4,9 @@ import { quietDistance } from "./distance";
 import { quietCamera } from "./cameraVoice";
 import { clearLocalChat } from "./localChat";
 import { commandText, greeting, handleUtterance, screenLabel } from "./brain";
-import { language } from "./languages";
 import { allowSpeech, available, listen } from "./recognition";
 import { recognizer } from "./recognizer";
-import { extractRequest, focusedControl } from "./voiceCommands";
+import { conversationRequest, extractRequest, safeInterimReply, startListening, stopListening } from "./voiceCommands";
 import { announceButtons, clearSpeech, isSpeaking, lastSpoken, onSpeech, speak, stop } from "./speech";
 import { captureProfile, getState } from "./store";
 import { getReadingActive, onReaderIdle, pauseReading } from "./reading";
@@ -30,7 +29,8 @@ let state = fresh();
 let route = "";
 let foreground = true;
 let turn = 0, request = 0, count = 0, errors = 0;
-let wake = false;
+let resumeUntil = 0;
+let resumeOnHome = false;
 let active: (()=>void) | undefined;
 let next: ReturnType<typeof setTimeout> | undefined;
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -47,6 +47,18 @@ function append(from: Message["from"], text:string) {
   update({thread:[...state.thread.slice(-79), {from,text,id:++count}], ...(from === "vica" ? {latest:text} : {})});
 }
 export const editDraft = (draft:string) => update({ draft });
+// Arm only after explicit, user-initiated sign-in assistance. No audio,
+// credentials or recognition handlers carry over to the unlocked profile.
+export function resumeVoiceAfterSignIn(enabled = true) {
+  resumeUntil = enabled ? Date.now() + 90_000 : 0;
+  if (!enabled) resumeOnHome = false;
+}
+
+function resumeIfReady() {
+  if (!resumeOnHome || route !== "/home" || !foreground) return;
+  resumeOnHome = false;
+  if (!state.enabled && !state.busy) void startVoice(false,true);
+}
 function detach() {
   clearTimeout(next);
   turn++;
@@ -59,7 +71,7 @@ function permitted() {
 export function endVoice(notice = "") {
   detach();
   request++;
-  wake = false;
+  resumeOnHome = false;
   errors = 0;
   const wasLocked = state.lock;
   update({enabled:false, lock:false, phase:"idle", busy:false, preview:"", notice});
@@ -93,14 +105,16 @@ function lost(code:string) {
     return;
   }
   const quiet = code === "no-speech" || code === "speech-timeout";
-  if (quiet) { wake = true; errors = 0; }
+  if (quiet) errors = 0;
   else if (++errors > 2) {
-    endVoice("Speech couldn’t reconnect. Tap the microphone to retry or type in Chat.");
+    const reason = code === "network" ? "Speech recognition lost its connection. Check your internet access."
+      : "Speech couldn’t reconnect. Check microphone access.";
+    endVoice(reason + " Tap the microphone to retry or type in Chat.");
     speak(state.notice, {force:true});
     return;
   }
-  update({preview:"",phase:wake ? "waiting" : "starting",notice:quiet ? "" : "Reconnecting speech…"});
-  schedule(quiet ? 650 : 900 * errors);
+  update({preview:"",phase:"starting",notice:quiet ? "" : "Reconnecting speech…"});
+  schedule(quiet ? 160 : 700 * errors);
 }
 
 function openTurn() {
@@ -109,27 +123,30 @@ function openTurn() {
   const valid = () => token === turn && permitted();
   try {
     const dispose = listen({
-      ready() { if (valid()) update({phase:wake ? "waiting" : "listening",notice:state.notice === audioRetry ? audioRetry : ""}); },
-      partial(text) { if (valid() && !wake && foreground) update({preview:text}); },
+      ready() { if (valid()) update({phase:foreground ? "listening" : "waiting",notice:state.notice === audioRetry ? audioRetry : ""}); },
+      partial(text) { if (valid() && foreground) update({preview:text}); },
+      interrupted(text) {
+        if (!valid()) return;
+        if (!foreground) return lost("no-speech");
+        detach();
+        update({preview:""});
+        const safe = safeInterimReply(text);
+        if (safe) void send(safe,true);
+        else speak("I only heard part of that. Could you say it again?",{force:true,private:true});
+      },
       final(text) {
         if (!valid()) return;
         detach();
         errors = 0;
-        const command = commandText(text);
-        if (/^(?:please )?(?:stop listening|microphone off|mute microphone|end conversation|go to sleep|stop)[.!?]?$/i.test(command)) {
+        if (stopListening(commandText(conversationRequest(text)))) {
           endVoice("Microphone off.");
           speak("Microphone off.", {private:true,force:true});
           return;
         }
-        const input = extractRequest(text, wake && !(foreground && focusedControl(command, route)));
-        if (input === null) { schedule(); return; }
-        wake = false;
-        if (!input) {
-          update({preview:""});
-          speak(language().labels.yes[0], {force:true});
-          return;
-        }
-        void send(input, true);
+        // A foreground session is a conversation until stopped, even after
+        // a long silence. Only locked sessions require an explicit wake word.
+        if (!foreground && extractRequest(text,true) === null) { schedule(); return; }
+        void send(text, true);
       },
       error(code) { if (valid()) lost(code); },
     }, state.lock);
@@ -138,7 +155,7 @@ function openTurn() {
   } catch { lost("unknown"); }
 }
 
-export async function startVoice(fromButton = false) {
+export async function startVoice(fromButton = false, greet = false) {
   if (privateScreen(route) || !foreground) return;
   if (!available()) {
     endVoice("Speech input is unavailable here. Type in Chat or use your keyboard microphone.");
@@ -151,7 +168,7 @@ export async function startVoice(fromButton = false) {
   clearTimeout(announceTimer);
   const token = ++turn;
   errors = 0;
-  wake = false;
+  resumeOnHome = false;
   update({enabled:true, phase:"starting", preview:"",notice:""});
   try {
     const allowed = await allowSpeech();
@@ -166,7 +183,8 @@ export async function startVoice(fromButton = false) {
       update({lock,notice:lock ? "" : "Screen-off speech unavailable. Keep VICA open."});
     }
     if (token === turn) {
-      if (fromButton && announceButtons()) speak("Microphone on.", { force:true, private:true, control:true });
+      if (greet) speak("I’m listening. How can I help?",{force:true});
+      else if (fromButton && announceButtons()) speak("Microphone on.", { force:true, private:true, control:true });
       else openTurn();
     }
   } catch { if (token === turn) lost("not-allowed"); }
@@ -176,14 +194,13 @@ export function pressMic() {
     pauseReading();
     stop();
     if (state.enabled) {
-      wake = false;
       update({phase:"starting"});
       if (announceButtons()) speak("Talk now.", {force:true, private:true, control:true});
       else schedule(100);
     }
     else void startVoice(true);
   } else if (state.enabled && state.phase === "waiting") {
-    detach(); wake = false; update({phase:"starting"});
+    detach(); update({phase:"starting"});
     if (announceButtons()) speak("Talk now.", {force:true, private:true, control:true});
     else openTurn();
   } else if (state.enabled || state.busy) {
@@ -207,11 +224,17 @@ export async function send(raw:string, byVoice = false) {
   const id = ++request;
   const valid = captureProfile();
   const history = state.thread;
-  const cmd = commandText(extractRequest(text,false) || text).toLowerCase().replace(/[.!?]+$/,"");
-  if (/^(?:stop listening|microphone off|end conversation|stop)$/.test(cmd)) {
+  const cmd = commandText(conversationRequest(text)).toLowerCase().replace(/[.!?]+$/,"");
+  if (stopListening(cmd)) {
     endVoice("Microphone off."); editDraft(""); speak("Microphone off.", {force:byVoice}); return;
   }
-  wake = false;
+  if (foreground && startListening(cmd)) {
+    append("me",text);
+    if (!byVoice) editDraft("");
+    if (!state.enabled) await startVoice(false,true);
+    else speak("I’m listening. How can I help?",{force:true});
+    return;
+  }
   update({busy:true,phase:"thinking",preview:"",notice:"",...(!byVoice ? {draft:""} : {})});
   try {
     // A locked phone should never disclose personal data or approve actions.
@@ -222,7 +245,7 @@ export async function send(raw:string, byVoice = false) {
       return;
     }
     append("me",text);
-    const result = await handleUtterance(extractRequest(text,false) || text,route,history);
+    const result = await handleUtterance(text,route,history);
     if (id !== request || !valid() || !foreground) return;
     if (result) speak(result, {
       force: byVoice, silent: route === "/navi-bi" && getState().profile.companionVoice === false,
@@ -240,6 +263,7 @@ export async function send(raw:string, byVoice = false) {
 export function changeScreen(path:string) {
   route = path;
   clearTimeout(announceTimer);
+  resumeIfReady();
   if (privateScreen(path)) {
     if (state.enabled || state.busy || isSpeaking()) {
       const announce = state.enabled || state.busy;
@@ -259,6 +283,8 @@ export function changeScreen(path:string) {
 }
 export function mountConversation() {
   foreground = AppState.currentState !== "background";
+  resumeOnHome = foreground && Date.now() < resumeUntil;
+  resumeUntil = 0;
   const initial = greeting();
   update({ ...fresh(),latest:initial });
   append("vica", initial);
@@ -281,7 +307,7 @@ export function mountConversation() {
       if (!state.lock || !lockSessionActive()) endVoice(state.enabled ? "Voice paused while away." : "");
       else {
         // Cancel foreground audio and discard any utterance spanning the lock.
-        detach(); request++; wake = true;
+        detach(); request++;
         pauseReading(); stop();
         update({busy:false, preview:"",phase:"waiting"});
         schedule();
@@ -289,11 +315,12 @@ export function mountConversation() {
     } else if (s === "active") {
       const returning = !foreground;
       foreground = true;
-      if (returning && state.lock) { detach(); wake = true; }
+      if (returning && state.lock) detach();
       if (state.lock && !lockSessionActive()) endVoice();
       else schedule();
     }
   });
+  resumeIfReady();
   // Browsers often require an explicit gesture for speech. The greeting has
   // its own playback button and never requests microphone permission.
   const token = turn;

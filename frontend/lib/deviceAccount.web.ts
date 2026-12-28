@@ -1,6 +1,6 @@
 import { createDeviceAuth, type Encryption, type Registry } from "./deviceAccountCore";
 
-function accountRecord(key: string, value?: string): Promise<string | null> {
+function accountRecord(key: string, value?: string, importedFrom?: string): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("navivica-device-accounts", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("accounts");
@@ -12,6 +12,9 @@ function accountRecord(key: string, value?: string): Promise<string | null> {
         const records = tx.objectStore("accounts");
         // add() is atomic across tabs. Resolve only after the commit succeeds.
         const operation = value === undefined ? records.get(key) : records.add(value, key);
+        // A legacy profile can be imported at most once, even if its email
+        // later changes or another tab starts the same operation.
+        if (importedFrom) records.add(key, importedFrom);
         tx.oncomplete = () => resolve(operation.result ?? null);
         tx.onabort = () => reject(tx.error);
       } catch (error) { reject(error); }
@@ -20,7 +23,7 @@ function accountRecord(key: string, value?: string): Promise<string | null> {
   });
 }
 
-const registry: Registry = {
+export const registry: Registry = {
   read: key => accountRecord(key),
   async add(key, value) {
     try {
@@ -39,7 +42,7 @@ const aesKey = (key: Uint8Array) =>
 const params = (iv: Uint8Array, aad: Uint8Array) =>
   ({ name: "AES-GCM", iv: bytes(iv), additionalData: bytes(aad), tagLength: 128 });
 
-const encryption: Encryption = {
+export const encryption: Encryption = {
   random: length => crypto.getRandomValues(new Uint8Array(length)),
   async derive(password, salt, iterations) {
     const input = new TextEncoder().encode(password);
@@ -55,5 +58,9 @@ const encryption: Encryption = {
     return new Uint8Array(await crypto.subtle.decrypt(params(iv, aad), await aesKey(key), bytes(data)));
   },
 };
+
+export async function publishImport(key: string, envelope: string, source: string) {
+  await accountRecord(key,envelope,source);
+}
 
 export const deviceAuth = createDeviceAuth(registry, encryption);

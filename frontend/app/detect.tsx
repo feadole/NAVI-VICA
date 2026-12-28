@@ -339,14 +339,14 @@ export default function DetectScreen() {
                       {step === 1 && (
                         <Pressable accessibilityRole="button" accessibilityLabel={`Zoom level ${level} of 10. Reset zoom`}
                           style={styles.reset} onPress={() => command.current("reset")}>
-                          <Text style={type.bodyBold}>{web ? scale.toFixed(1) + "×" : level + "/10"}</Text>
+                          <Text style={[type.bodyBold,{color:colors.white}]}>{web ? scale.toFixed(1) + "×" : level + "/10"}</Text>
                         </Pressable>
                       )}
                       <Pressable accessibilityRole="button" accessibilityLabel={step === 1 ? "Zoom in" : "Zoom out"}
                         accessibilityState={{ disabled }} disabled={disabled}
                         onPress={() => command.current(step === 1 ? "in" : "out")}
                         style={styles.control}>
-                        <Ionicons name={step === 1 ? "add" : "remove"} size={26} color={disabled ? colors.faint : colors.white} />
+                        <Ionicons name={step === 1 ? "add" : "remove"} size={26} color={disabled ? "#ADC0D5" : colors.white} />
                       </Pressable>
                     </React.Fragment>
                   );
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   overlay: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding:12 },
   measure: { flexDirection:"row", gap:6, backgroundColor:"#091022EF", alignItems:"center", paddingHorizontal:13, minHeight:44, borderRadius:22, marginLeft:"auto",marginRight:4 },
   badge: { flexDirection:"row", alignItems:"center", gap:7, backgroundColor:"#091022DB", paddingVertical:6, paddingHorizontal:12, borderRadius:18 },
-  dot: { width:8, height:8, borderRadius:4, backgroundColor:colors.mint },
+  dot: { width:8, height:8, borderRadius:4, backgroundColor:"#43D8BD" },
   badgeLabel: { fontFamily:font.bodyBold, fontSize:15,color:colors.white },
   starting: { flex:1,alignItems:"center",justifyContent:"center",gap:10 },
   control: { width:50,height:46,borderRadius:22,alignItems:"center",justifyContent:"center" },

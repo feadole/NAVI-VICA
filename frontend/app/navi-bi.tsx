@@ -6,7 +6,7 @@ import { Pressable, Switch } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import Svg, { Ellipse, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { colors, font, space, type } from "../theme";
 import { Card, PillButton, Row, ScreenHeader, SectionLabel } from "../components/ui";
 import { getState, setState, subscribe, type Profile } from "../lib/store";
@@ -27,14 +27,14 @@ function Display({mode,text,large}:{mode:Face;text:string;large:boolean}) {
   const caption = mode === "text" || mode === "both";
   return <>
     <View style={styles.face}>
-      {mode==="face" && <Svg viewBox="0 0 210 76" width={206} height={74} accessibilityLabel="Smiling face">
-        <Path d="M49 29 Q62 3 75 29 M135 29 Q148 3 161 29 M84 47 Q105 77 126 47" stroke="#35ECD8" strokeLinecap="round" fill="none" strokeWidth={6} />
-        <Ellipse cx={33} cy={47} rx={11} ry={6} fill="#F18AA6"/>
-        <Ellipse cx={177} cy={47} rx={11} ry={6} fill="#F18AA6"/>
+      {mode==="face" && <Svg viewBox="0 0 210 76" width={142} height={54} accessibilityLabel="Smiling face">
+        <Path d="M49 29 Q62 3 75 29 M135 29 Q148 3 161 29 M84 47 Q105 77 126 47" stroke={colors.terra} strokeLinecap="round" fill="none" strokeWidth={6} />
+
+
       </Svg>}
-      {hands && <Ionicons name="hand-left" color="#31DCC9" size={caption?29:51}/>}
+      {hands && <Ionicons name="hand-left" color={colors.terra} size={caption?29:51}/>}
       {caption && <Text style={[styles.caption,large && styles.large]}>{text}</Text>}
-      {hands && <Ionicons name="hand-right" color="#31DCC9" size={caption?29:51}/>}
+      {hands && <Ionicons name="hand-right" color={colors.terra} size={caption?29:51}/>}
     </View>
     {!caption && <Text style={[styles.caption,large && styles.large]}>{text}</Text>}
     {hands && <Text style={type.sub}>The hand symbols illustrate the display. Sign language translation is still a research goal.</Text>}
@@ -173,7 +173,7 @@ const styles=StyleSheet.create({
   model:{flexDirection:"row",gap:7,alignItems:"center",minHeight:44,borderRadius:24,paddingHorizontal:14,backgroundColor:colors.terraFaintBg},
   modelText:{color:colors.cyan,fontFamily:font.bodyBold,fontSize:17},
   image:{width:"100%",aspectRatio:1250/780,borderRadius:14,overflow:"hidden"},
-  face:{borderRadius:22,borderWidth:2,borderColor:"#24D2C5",backgroundColor:"#05141D",minHeight:110,flexDirection:"row",padding:10,gap:8,alignItems:"center",justifyContent:"center"},
+  face:{borderRadius:12,borderWidth:1,borderColor:colors.cardBorder,backgroundColor:colors.terraFaintBg,minHeight:110,flexDirection:"row",padding:10,gap:8,alignItems:"center",justifyContent:"center"},
   caption:{flexShrink:1,fontFamily:font.heading,fontSize:21,textAlign:"center",color:colors.ink},
   large:{fontSize:32},
   row:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",minHeight:44},

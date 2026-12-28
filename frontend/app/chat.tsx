@@ -41,7 +41,7 @@ export default function Chat() {
           onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})}>
           <Text style={[type.sub,{textAlign:"center"}]}>Speech and text share this conversation.</Text>
           {thread.map((m,i)=>m.from==="me" ? <View key={m.id} style={styles.mine}>
-            <Text selectable style={type.body}>{m.text}</Text>
+            <Text selectable style={[type.body,{color:colors.white}]}>{m.text}</Text>
           </View> : <View key={m.id} style={styles.reply}>
             <View style={styles.from}><WaveMark size={20} color={colors.cyan}/><Text style={styles.accent}>VICA</Text></View>
             <Text selectable style={type.body} accessibilityLiveRegion={replies?"none":"polite"}>{m.text}</Text>
@@ -66,7 +66,7 @@ export default function Chat() {
             onSubmitEditing={()=>send(draft)} returnKeyType="send" placeholderTextColor={colors.faint} style={styles.input}/>
           <Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={disabled}
             onPress={()=>send(draft)} style={[styles.send,disabled&&{backgroundColor:colors.fieldBorder}]}>
-            <Ionicons name="arrow-up" size={25} color={disabled?colors.ink:colors.bg} />
+            <Ionicons name="arrow-up" size={25} color={colors.white} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -79,12 +79,12 @@ const styles=StyleSheet.create({
   confirm:{flexDirection:"row",alignItems:"center",paddingHorizontal:20,gap:12},
   from:{flexDirection:"row",alignItems:"center",gap:9},
   accent:{color:colors.cyan,fontFamily:font.bodyBold,fontSize:16},
-  reply:{alignSelf:"flex-start",backgroundColor:colors.card,borderWidth:1,borderColor:colors.cardBorder,borderRadius:20,borderBottomLeftRadius:6,maxWidth:"96%",paddingHorizontal:16,paddingTop:13,paddingBottom:5,gap:6},
-  mine:{alignSelf:"flex-end",maxWidth:"88%",backgroundColor:colors.terra,paddingHorizontal:16,paddingVertical:12,borderRadius:20,borderBottomRightRadius:6},
+  reply:{alignSelf:"flex-start",backgroundColor:colors.card,borderWidth:1,borderColor:colors.cardBorder,borderRadius:15,borderBottomLeftRadius:6,maxWidth:"96%",paddingHorizontal:16,paddingTop:13,paddingBottom:5,gap:6},
+  mine:{alignSelf:"flex-end",maxWidth:"88%",backgroundColor:colors.terra,paddingHorizontal:16,paddingVertical:12,borderRadius:15,borderBottomRightRadius:6},
   listen:{flexDirection:"row",alignItems:"center",gap:6,minHeight:44,paddingRight:9},
   options:{gap:9,flexWrap:"wrap",flexDirection:"row"},
-  chip:{paddingHorizontal:14,paddingVertical:10,borderRadius:24,backgroundColor:colors.terraFaintBg,borderWidth:1,borderColor:colors.fieldBorder},
+  chip:{paddingHorizontal:14,paddingVertical:10,borderRadius:11,backgroundColor:colors.terraFaintBg,borderWidth:1,borderColor:colors.fieldBorder},
   bar:{flexDirection:"row",gap:10,alignItems:"center",paddingHorizontal:16,paddingVertical:12},
-  input:{flex:1,minHeight:54,borderRadius:27,borderWidth:1,borderColor:colors.fieldBorder,paddingHorizontal:18,color:colors.ink,fontFamily:font.body,fontSize:18,backgroundColor:colors.card},
-  send:{width:52,height:52,borderRadius:26,alignItems:"center",justifyContent:"center",backgroundColor:colors.cyan},
+  input:{flex:1,minHeight:54,borderRadius:13,borderWidth:1,borderColor:colors.fieldBorder,paddingHorizontal:18,color:colors.ink,fontFamily:font.body,fontSize:18,backgroundColor:colors.card},
+  send:{width:52,height:52,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:colors.cyan},
 });

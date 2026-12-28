@@ -6,7 +6,11 @@ import * as WebBrowser from "expo-web-browser";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { authConfiguration, configuredProviders, readCallback, type SocialProvider } from "./authCore";
 import { deviceAuth } from "./deviceAccount";
+import { authenticatePasskey } from "./passkey";
+import { importPrevious, loginAddress } from "./legacyImport";
 import { sessionStorageAdapter } from "./authStorage";
+export { legacyAvailable, legacyError } from "./legacyImport";
+export { passkeyAvailable, passkeyEnrolled, passkeyError } from "./passkey";
 
 const web = Platform.OS === "web";
 const config = authConfiguration(
@@ -171,11 +175,39 @@ export async function deviceSignIn(mode: "signIn" | "signUp", email:string, pass
   announce("");
   // Verify the profile store is available before creating an account record.
   if (web) void localStorage.length;
-  const profile = await deviceAuth(mode,email,password,name);
+  const address = mode === "signIn" ? loginAddress(email) : email;
+  const profile = await deviceAuth(mode,address,password,name);
+  if (address !== email) profile.email = email.trim();
   if (request !== revision || account) return;
   if (web) watchDeviceLock(profile.id);
   account = profile;
   announce("");
+}
+
+export async function importLegacy(identifier: string, password: string, newPassword?: string) {
+  if (account) throw new Error("Sign out before importing another account.");
+  const request = ++revision;
+  announce("");
+  const profile = await importPrevious(identifier,password,newPassword);
+  if (request !== revision || account) return;
+  if (web) watchDeviceLock(profile.id);
+  account = profile;
+  announce("");
+}
+
+let passkeyBusy = false;
+export async function passkeySignIn(mode: "signIn" | "signUp", name?: string) {
+  if (passkeyBusy || account) throw new Error("Cannot start another sign-in.");
+  const request = ++revision;
+  passkeyBusy = true;
+  announce("");
+  try {
+    const profile = await authenticatePasskey(mode,name);
+    if (request !== revision || account) return;
+    if (web) watchDeviceLock(profile.id);
+    account = profile;
+    announce("");
+  } finally { passkeyBusy = false; }
 }
 
 export type EmailAction = "signIn" | "signUp" | "link";
