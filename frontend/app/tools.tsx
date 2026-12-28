@@ -14,6 +14,7 @@ const tools = [
   ["NAVI-BI", "Try the companion’s face, captions and vibration", "happy", "/navi-bi"],
   ["Navigate", "Find a place or get walking directions", "navigate", "/navigate"],
   ["Look around", "Describe, magnify or read a scene", "scan", "/detect"],
+  ["Distance", "Measure a surface with a supported depth sensor", "resize-outline", "/distance"],
   ["Medicines", "View reminders and mark doses", "medkit", "/meds"],
   ["My health", "Record pulse and blood pressure", "heart", "/health"],
   ["Family view", "Review the entries on this phone", "people", "/family"],

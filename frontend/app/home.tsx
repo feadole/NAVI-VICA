@@ -1,5 +1,6 @@
 import React, { useSyncExternalStore } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -59,7 +60,7 @@ export default function Home() {
           </Pressable>
           <Pressable style={({pressed})=>[styles.wave,pressed&&styles.dim]}
             accessibilityRole="button" accessibilityLabel={active?"Voice control":"Start talking to VICA"}
-            onPress={pressMic}>
+            onPress={pressMic} spokenLabel={false}>
             <VoiceWave active={active} height={tiny?55:small?100:Math.min(170,height*.19)} />
           </Pressable>
           {!active && <Text style={styles.hint}>{tiny?"Tap the mic once to talk":"Tap the mic once to start a conversation"}</Text>}

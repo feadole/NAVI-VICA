@@ -1,7 +1,8 @@
 import React, { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import {
-  AppState, Keyboard, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  AppState, Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from "react-native";
+import { Pressable } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";

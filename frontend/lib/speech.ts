@@ -1,14 +1,14 @@
 import * as Speech from "expo-speech";
-import { Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 import { getState } from "./store";
 import { language } from "./languages";
 
 type Options = {
-  rate?: number; onDone?: () => void; onError?: () => void; onStopped?: () => void;
+  control?: boolean; rate?: number; onDone?: () => void; onError?: () => void; onStopped?: () => void;
   // Explicit read-aloud and playback controls can override muted chat.
   force?: boolean; private?: boolean; silent?: boolean;
 };
-type SpeechEvent = { text: string; playing: boolean; private: boolean; failed?: boolean };
+type SpeechEvent = { text: string; playing: boolean; private: boolean; failed?: boolean; control?: boolean };
 const listeners = new Set<(event: SpeechEvent) => void>();
 export function onSpeech(fn: (event: SpeechEvent) => void) {
   listeners.add(fn);
@@ -16,11 +16,43 @@ export function onSpeech(fn: (event: SpeechEvent) => void) {
 }
 type Playback = {
   options: Options;
+  pendingControl?: string;
   timer?: ReturnType<typeof setTimeout>;
   utterance?: SpeechSynthesisUtterance;
 };
 let current: Playback | null = null;
 let last = "";
+let pressed = "";
+let screenReader = false;
+export function mountScreenReader() {
+  if (Platform.OS === "web") return;
+  let mounted = true;
+  void AccessibilityInfo.isScreenReaderEnabled().then(value => {
+    if (mounted) screenReader = value;
+  }).catch(() => {});
+  const sub = AccessibilityInfo.addEventListener("screenReaderChanged", value => { screenReader = value; });
+  return () => { mounted = false; sub.remove(); };
+}
+
+export const announceButtons = () => getState().profile.announceButtons !== false && !screenReader;
+
+// Run actions immediately (camera permission, links and browser speech need
+// the original gesture). A synchronous reply shares one utterance with its
+// button name, without inserting that name into conversation or reader text.
+export function activateControl(label: string, action: () => void) {
+  if (!label || !announceButtons()) { action(); return; }
+  pressed = label.trim().replace(/[.!?]+$/, "");
+  try { action(); }
+  finally {
+    const pending = pressed;
+    pressed = "";
+    if (pending && (!current || current.options.control)) {
+      speak(pending + ".", { force: true, private: true, control: true });
+    } else if (pending && current) {
+      current.pendingControl = pending;
+    }
+  }
+}
 export const isSpeaking = () => !!current;
 export const lastSpoken = () => last;
 export const speechLanguage = () => language().tts;
@@ -70,12 +102,15 @@ function release(item: Playback) {
 
 function finish(kind: "onDone" | "onStopped" | "onError", failed = false) {
   if (!current) return;
-  const { options } = current;
+  const { options, pendingControl } = current;
   release(current);
   current = null;
-  listeners.forEach(fn => fn({ text: "", playing: false, private: !!options.private, failed }));
+  listeners.forEach(fn => fn({ text: "", playing: false, private: !!options.private, control: options.control, failed }));
   const handler = options[kind] ?? (kind === "onError" ? options.onDone : undefined);
   handler?.();
+  if (kind === "onDone" && pendingControl && !current && announceButtons()) {
+    speak(pendingControl + ".", { force:true, private:true, control:true });
+  }
 }
 
 export function stop() {
@@ -96,12 +131,14 @@ export function speak(text: string, options: Options = {}) {
     && (Platform.OS !== "web" || !!globalThis.speechSynthesis);
   const item: Playback = { options };
   current = item;
-  listeners.forEach(fn => fn({ text: line, playing: canPlay, private: !!options.private }));
+  listeners.forEach(fn => fn({ text: line, playing: canPlay, control: options.control, private: !!options.private }));
   if (!canPlay) { finish("onError"); return; }
   const rate = options.rate ?? getState().profile.voiceRate ?? 1;
   const synth = mobileWebSpeech();
   // Split at word boundaries so long replies also play on Android and Safari.
-  let rest = line;
+  const control = pressed;
+  pressed = "";
+  let rest = control && !line.toLowerCase().startsWith(control.toLowerCase()) ? control + ". " + line : line;
   function next() {
     if (item !== current) return;
     if (!rest) { finish("onDone"); return; }

@@ -16,6 +16,10 @@ export type Profile = {
   firstTool?: string;
   fallDetectionEnabled?: boolean;
   voiceReplies?: boolean;
+  announceButtons?: boolean;
+  hapticFeedback?: boolean;
+  impactAlerts?: boolean;
+  stepLengthCm?: number;
   listenOnLaunch?: boolean;
   allowLockScreen?: boolean;
   offlineChatEnabled?: boolean;

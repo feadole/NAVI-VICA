@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
+  ActivityIndicator, AppState, Linking, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from "react-native";
+import { Pressable } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
@@ -14,23 +15,25 @@ import { SceneIllustration } from "../components/SceneIllustration";
 import WebLens, { type Lens } from "../components/WebLens";
 import { analyzeScene, backendConfigured } from "../lib/api";
 import { speak, stop, isSpeaking } from "../lib/speech";
-import { detectLocal } from "../lib/scene";
+import { detectLocal, nativeDetectionAvailable } from "../lib/scene";
 import { queuePhoto, queueScan } from "../lib/reading";
 import { getState, setState } from "../lib/store";
-import { registerCamera, careProfiles, describeObjects, isCareProfile, type CareProfile, type CameraCommand } from "../lib/cameraVoice";
+import { confirmedObjects, registerCamera, careProfiles, describeObjects, isCareProfile, type CareProfile, type CameraCommand } from "../lib/cameraVoice";
 
 const web = Platform.OS === "web";
-const canSend = !web && backendConfigured();
+const local = web || nativeDetectionAvailable;
+const canSend = !local && backendConfigured();
 const unavailable = "Camera unavailable. Close other camera apps, check permissions and try again.";
 const nativeHint = canSend
   ? "To describe this scene, review the photo sharing notice and tap Send photo to describe."
   : "For object descriptions, open the web preview. You can still zoom or say read this.";
-const cameraHint = web ? "Say “Describe again” or “Read this”." : "Say “Zoom in” or “Read this”.";
+const cameraHint = local ? "Say “Describe again” or “Read this”." : "Say “Zoom in” or “Read this”.";
 
 export default function DetectScreen() {
   const focused = useIsFocused();
   const { width, height } = useWindowDimensions();
   const camera = useRef<CameraView>(null);
+  const aspect = useRef(0);
   const lens = useRef<Lens>(null);
   const session = useRef(0);
   const work = useRef<AbortController | null>(null);
@@ -138,7 +141,7 @@ export default function DetectScreen() {
     if (cameraId !== session.current || phase !== "starting") return;
     setPhase("live");
     if (quiet.current) return;
-    if (!web) { feedback("Camera ready. " + cameraHint + " " + nativeHint); return; }
+    if (!local) { feedback("Camera ready. " + cameraHint + " " + nativeHint); return; }
     feedback("Hold still. I’ll describe this view.");
     first.current = setTimeout(() => {
       if (cameraId === session.current) nextScan.current(false);
@@ -178,7 +181,7 @@ export default function DetectScreen() {
   }
 
   async function describe(automatic = false) {
-    if (!live || work.current || (!web && !canSend)) return;
+    if (!live || work.current || (!local && !canSend)) return;
     clearTimeout(first.current);
     const token = work.current = new AbortController();
     const progressForScan = (text: string) => { if (!token.signal.aborted) setProgress(text); };
@@ -187,12 +190,33 @@ export default function DetectScreen() {
     try {
       const image = await frame();
       if (token.signal.aborted) return;
-      const scene = web
-        ? { detections: await detectLocal(image, token.signal, progressForScan) }
-        : await Promise.race([
+      let scene;
+      if (local) {
+        const detect = (photo: string) => detectLocal(photo,token.signal,progressForScan,aspect.current);
+        let before = await detect(image);
+        if (token.signal.aborted) return;
+        progressForScan("Checking a second view…");
+        const nextFrame = async () => {
+          if (token.signal.aborted) throw new Error("Stopped");
+          const picture = await frame();
+          if (token.signal.aborted) throw new Error("Stopped");
+          return detect(picture);
+        };
+        // Loading the model can take seconds. Never announce a result based
+        // solely on a picture from before setup or while the user was turning.
+        const after = await nextFrame();
+        let detections = confirmedObjects(before,after);
+        if (!detections.length && after.some(d=>d.confidence >= .5)) {
+          before = after;
+          detections = confirmedObjects(before,await nextFrame());
+        }
+        scene = { detections };
+      } else {
+        scene = await Promise.race([
           analyzeScene(image.slice(image.indexOf(",") + 1), profile, .5),
           new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 20000); }),
         ]);
+      }
       if (token.signal.aborted) return;
       const text = describeObjects(scene, profile);
       if (!automatic || text !== last.current) {
@@ -202,7 +226,7 @@ export default function DetectScreen() {
     } catch (e) {
       if (token.signal.aborted) return;
       setContinuous(false);
-      feedback(web && e instanceof Error ? e.message : "I couldn’t describe this photo. Try again.");
+      feedback(local && e instanceof Error ? e.message : "I couldn’t describe this photo. Try again.");
     } finally {
       clearTimeout(timer);
       if (work.current === token) { work.current = null; setProgress(""); }
@@ -235,21 +259,21 @@ export default function DetectScreen() {
       setContinuous(false);
       cancel();
       feedback("Descriptions paused.");
-    } else if (action === "auto" && web) {
+    } else if (action === "auto" && local) {
       setContinuous(true);
       if (phase === "off") void start();
       else feedback("I’ll describe changes every few seconds.");
     } else if (action === "start" || action === "describe" || action === "auto") {
       if (phase === "off") void start();
       else if (!live) feedback("Starting the camera.");
-      else if (!web) feedback(nativeHint);
+      else if (!local) feedback(nativeHint);
       else if (busy) feedback(progress);
       else void describe();
     } else if (!live) {
       feedback(phase === "off" ? "Say start camera first." : "The camera is starting.");
     } else if (action === "in" || action === "out" || action === "reset") {
       const zoom = action === "reset" ? 0 : Math.min(10, Math.max(0, level + (action === "in" ? 1 : -1)));
-      if (web) cancel();
+      if (local) cancel();
       setLevel(zoom);
       last.current = "";
       feedback(web ? "Zoom " + (1 + zoom * .3).toFixed(1) + " times." : "Zoom level " + zoom + " of 10.");
@@ -279,7 +303,7 @@ export default function DetectScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.content}>
         {running && focused ? (
-          <View style={[styles.preview, {height:cameraHeight}]}>
+          <View style={[styles.preview, {height:cameraHeight}]} onLayout={({nativeEvent:{layout}})=>{ aspect.current = layout.width/layout.height; }}>
             {web ? (
               <WebLens ref={lens} zoom={scale} onReady={ready}
                 onError={text => { if (cameraId === session.current) close(text); }} />
@@ -294,6 +318,11 @@ export default function DetectScreen() {
                   <View style={styles.dot} />
                   <Text style={styles.badgeLabel}>Live</Text>
                 </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Measure distance" style={styles.measure}
+                  onPress={()=>{close();router.navigate("/distance");}}>
+                  <Ionicons name="resize-outline" color={colors.white} size={20} />
+                  <Text style={styles.badgeLabel}>Distance</Text>
+                </Pressable>
                 {!web && (
                   <Pressable accessibilityRole="switch" accessibilityLabel="Flashlight"
                     accessibilityState={{ checked: torch }} onPress={() => command.current("toggle")}
@@ -344,8 +373,8 @@ export default function DetectScreen() {
               </View>
             ) : <>
             <SceneIllustration />
-            <Text style={[type.h3, styles.center]}>{web ? "What’s in front of me?" : "See up close"}</Text>
-            <Text style={[type.body, styles.center]}>{web
+            <Text style={[type.h3, styles.center]}>{local ? "What’s in front of me?" : "See up close"}</Text>
+            <Text style={[type.body, styles.center]}>{local
               ? "Point your camera at something. I’ll name familiar objects and say where they are in the picture."
               : "Say “Zoom in” for a closer look or “Read this” to hear printed words."}</Text>
             </>}
@@ -355,12 +384,12 @@ export default function DetectScreen() {
                 <Text style={[type.button,{color:colors.bg}]}>Start camera</Text>
               </Pressable>
             )}
-            {web && <Text style={[type.sub, styles.center]}>Images stay on your device. The first scan downloads about 20 MB.</Text>}
+            {local && <Text style={[type.sub, styles.center]}>Images stay on your device. The first scan downloads about {web ? 20 : 9} MB.</Text>}
           </Card>
         )}
         {live && (
           <View style={styles.row}>
-            {web && (
+            {local && (
               <Pressable accessibilityRole="button" onPress={() => busy ? command.current("pause") : command.current("describe")}
                 style={[styles.action, styles.primary]}>
                 <Ionicons name={busy ? "close" : "scan-outline"} color={colors.bg} size={22} />
@@ -373,6 +402,8 @@ export default function DetectScreen() {
             </Pressable>
           </View>
         )}
+        {!running && phase !== "asking" && <PillButton label="Measure distance" height={50} kind="soft"
+          icon={<Ionicons name="resize-outline" color={colors.cyan} size={22} />} onPress={()=>router.navigate("/distance")}/>}
         {settings && (
           <PillButton label="Open phone settings" kind="soft"
             onPress={() => Linking.openSettings().catch(() => setMessage("Open camera permissions in your phone settings."))} />
@@ -396,7 +427,7 @@ export default function DetectScreen() {
             {audioFailed && !busy && <Text style={type.sub}>Audio didn’t start. Check the volume and tap Listen.</Text>}
           </Card>
         )}
-        {web && live && (
+        {local && live && (
           <Pressable accessibilityRole="switch" accessibilityLabel="Keep describing" aria-checked={continuous} accessibilityState={{checked:continuous}}
             accessibilityHint="Checks the picture every few seconds and announces changes."
             style={styles.auto} onPress={() => command.current(continuous ? "pause" : "auto")}>
@@ -407,7 +438,7 @@ export default function DetectScreen() {
           </Pressable>
         )}
         {live && <Text style={[type.body, styles.hint]}>{cameraHint}</Text>}
-        {!web && (canSend ? (
+        {!local && (canSend ? (
           <Card style={styles.info}>
             <Text style={type.bodyBold}>Describe a photo</Text>
             <Text style={type.body}>This sends one photo and your selected priority to the analysis server and may send it to Gemini. The server stores results.</Text>
@@ -451,6 +482,7 @@ const styles = StyleSheet.create({
   intro: { padding:18, alignItems:"center", gap:12 },
   center: { textAlign:"center" },
   overlay: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding:12 },
+  measure: { flexDirection:"row", gap:6, backgroundColor:"#091022EF", alignItems:"center", paddingHorizontal:13, minHeight:44, borderRadius:22, marginLeft:"auto",marginRight:4 },
   badge: { flexDirection:"row", alignItems:"center", gap:7, backgroundColor:"#091022DB", paddingVertical:6, paddingHorizontal:12, borderRadius:18 },
   dot: { width:8, height:8, borderRadius:4, backgroundColor:colors.mint },
   badgeLabel: { fontFamily:font.bodyBold, fontSize:15,color:colors.white },

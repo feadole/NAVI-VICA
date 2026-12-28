@@ -1,9 +1,11 @@
 import React, { useState, useSyncExternalStore } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, Switch } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Accelerometer } from "expo-sensors";
+import { allowMotion } from "../lib/motion";
+import { canVibrate, cue } from "../lib/haptics";
 import { colors, font, space, type } from "../theme";
 import { Card, Row, SectionLabel, ScreenHeader, PillButton } from "../components/ui";
 import { captureProfile, getState, setState, subscribe, type Profile } from "../lib/store";
@@ -37,21 +39,19 @@ export default function SettingsScreen() {
   const change = (patch: Partial<Profile>) => setState(s => ({ profile: { ...s.profile, ...patch } }));
   const next = <Ionicons name="chevron-forward" color={colors.muted} size={19} />;
 
-  async function motion(enabled: boolean) {
+  const [test, setTest] = useState("");
+  async function motion(enabled: boolean, key: "impactAlerts" | "fallDetectionEnabled" = "fallDetectionEnabled") {
     const current = captureProfile();
     setError("");
-    if (enabled) {
-      try {
-        if (!await Accelerometer.isAvailableAsync() || !(await Accelerometer.requestPermissionsAsync()).granted) {
-          setError("Motion access is unavailable. Check your device permissions.");
-          return;
-        }
-      } catch {
-        setError("This device could not start motion checks.");
-        return;
+    if (enabled && !await allowMotion()) {
+      if (current()) {
+        const message = "Motion access is unavailable. Check your device permissions.";
+        setError(message);
+        speak(message,{private:true,force:true});
       }
+      return;
     }
-    if (current()) change({ fallDetectionEnabled: enabled });
+    if (current()) change({ [key]: enabled });
   }
 
   return (
@@ -62,6 +62,31 @@ export default function SettingsScreen() {
           onPress={() => router.push("/setup")} right={next}
           icon={<Ionicons name="person" size={22} color={colors.terraDeep} />} />
         <Row title="Account" subtitle="Sign in or switch profile" right={next} onPress={() => router.navigate("/account")} />
+        <Card style={styles.section}>
+          <SectionLabel>Button feedback</SectionLabel>
+          <View style={styles.controlRow}>
+            <Text style={[type.bodyBold,{flex:1}]}>Announce buttons</Text>
+            <Switch accessibilityLabel="Announce buttons" value={profile.announceButtons !== false}
+              onValueChange={announceButtons=>{change({announceButtons}); if (announceButtons) speak("Announce buttons on.", {private:true,force:true});}} />
+          </View>
+          <Text style={type.sub}>VICA reads controls as you press them. Native screen readers handle their own button feedback.</Text>
+          <View style={styles.controlRow}>
+            <Text style={[type.bodyBold,{flex:1}]}>Vibration</Text>
+            <Switch accessibilityLabel="Vibration" disabled={!canVibrate()} value={canVibrate() && profile.hapticFeedback !== false}
+              onValueChange={hapticFeedback=>change({hapticFeedback})} />
+          </View>
+          {canVibrate() ? <PillButton label="Test vibration" kind="soft" onPress={()=>{
+            const message = cue("warning",true) ? "Did you feel the warning pattern?" : "This device declined vibration.";
+            setTest(message); speak(message,{force:true,private:true});
+          }}/> : <Text style={type.sub}>This browser does not support vibration. VICA can still speak alerts.</Text>}
+          {!!test && <Text style={type.sub}>{test}</Text>}
+          <View style={styles.controlRow}>
+            <Text style={[type.bodyBold,{flex:1}]}>Strong jolt alerts</Text>
+            <Switch accessibilityLabel="Strong jolt alerts" value={!!profile.impactAlerts} onValueChange={value=>motion(value,"impactAlerts")} />
+          </View>
+          <Text style={type.sub}>Uses phone motion while VICA is open. A sharp jolt can trigger a warning. A bump can be missed, and ordinary movement can trigger an alert.</Text>
+          {!!error && <Text accessibilityRole="alert" style={type.body}>{error}</Text>}
+        </Card>
         <Card style={styles.section}>
           <SectionLabel>Voice sessions</SectionLabel>
           <Text style={type.body}>Tap the microphone once. After each reply VICA listens again. After a pause, say “Hey VICA”. Say “stop listening” to finish.</Text>
@@ -146,7 +171,6 @@ export default function SettingsScreen() {
             <Switch value={!!profile.fallDetectionEnabled} onValueChange={motion} accessibilityLabel="Motion check-ins" />
           </View>
           <Text style={type.sub}>While the app is open, a sudden jolt can bring up a check-in. This can miss falls or trigger by mistake. Nobody is contacted automatically.</Text>
-          {!!error && <Text accessibilityRole="alert" style={type.body}>{error}</Text>}
         </Card>}
         <Text style={type.sub}>This device stores preferences, contacts, medicines and health entries. Anyone with access to this app can view them.</Text>
       </ScrollView>
@@ -155,6 +179,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  controlRow:{flexDirection:"row",alignItems:"center",gap:10,minHeight:44},
   body: { padding: space.screen, paddingTop: 6, gap: 14, paddingBottom: 36 },
   section: { padding: 16, gap: 12 },
   choice: { flexGrow: 1, flexBasis: 64, minHeight: 50, borderRadius: 16, backgroundColor: colors.bg,

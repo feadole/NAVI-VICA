@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["VicaObjectsModule"] },
+  "android": { "modules": ["expo.modules.vicaobjects.VicaObjectsModule"] }
+}

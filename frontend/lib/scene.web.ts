@@ -1,3 +1,5 @@
+export const nativeDetectionAvailable = false;
+
 type Detection = {
   class_name: string;
   confidence: number;

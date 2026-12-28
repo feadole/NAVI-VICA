@@ -1,5 +1,6 @@
 import React, { useState, useSyncExternalStore } from "react";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
+import { Linking, Platform, Text, View } from "react-native";
+import { Pressable } from "./Pressable";
 import { Card, PillButton, SectionLabel } from "./ui";
 import { colors, type } from "../theme";
 import { getState, subscribe } from "../lib/store";

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, StyleSheet, Text, View } from "react-native";
+import { Pressable } from "./Pressable";
 import { router, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -33,7 +34,7 @@ export function VoiceDock() {
   const ready = phase === "waiting";
   const status = phase === "thinking" ? "Thinking…" : speaking ? t.statusSpeaking : phase === "starting" ? "Connecting…"
     : ready ? "Say “Hey VICA”" : enabled ? t.statusListening : "";
-  const detail = voice.notice || voice.preview || (path !== "/home" && path !== "/chat" && active && path !== "/read" && path !== "/detect" && voice.latest);
+  const detail = voice.notice || voice.preview || (path !== "/home" && path !== "/chat" && active && path !== "/read" && !["/detect","/distance","/walk","/navigate"].includes(path) && voice.latest);
   const action = speaking ? "Interrupt and talk" : ready ? "Talk now" : enabled || voice.busy ? "Stop listening" : "Talk to VICA";
   if (keyboard && !active) return null;
   return (
@@ -49,7 +50,7 @@ export function VoiceDock() {
           <Pressable accessibilityRole="button" accessibilityLabel={active ? "End voice session" : "Dismiss message"}
             style={styles.stop} onPress={() => endVoice()}>
             <Ionicons name={active ? "stop" : "close"} size={18} color={colors.rose} />
-            <Text style={[styles.label,{color:colors.rose}]}>{active ? (path === "/detect" ? "Stop voice" : "Stop") : "Close"}</Text>
+            <Text style={[styles.label,{color:colors.rose}]}>{active ? (["/detect","/distance","/walk"].includes(path) ? "Stop voice" : "Stop") : "Close"}</Text>
           </Pressable>
         </View>
       )}
@@ -59,7 +60,7 @@ export function VoiceDock() {
             <View key={url} style={styles.micSlot}>
               <Pressable accessibilityRole="button" accessibilityLabel={action}
                 accessibilityHint="Starts a conversation. After each reply VICA listens again. Say stop listening to end."
-                onPress={pressMic} style={({pressed}) => [styles.mic,
+                onPress={pressMic} spokenLabel={false} style={({pressed}) => [styles.mic,
                   {backgroundColor:speaking ? colors.rose : enabled ? colors.mint : colors.cyan},pressed && styles.dim]}>
                 <Ionicons name={speaking ? "volume-high" : enabled && !ready ? "stop" : "mic"} size={34} color={colors.bg} />
               </Pressable>

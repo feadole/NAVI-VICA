@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from "react-native";
+import { AppState, Platform, ScrollView, StyleSheet, Text, Vibration, View } from "react-native";
+import { Pressable } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";

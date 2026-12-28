@@ -1,13 +1,14 @@
 import { AppState, Linking, Platform } from "react-native";
 import { useSyncExternalStore } from "react";
+import { quietDistance } from "./distance";
 import { quietCamera } from "./cameraVoice";
 import { clearLocalChat } from "./localChat";
 import { commandText, greeting, handleUtterance, screenLabel } from "./brain";
 import { language } from "./languages";
 import { allowSpeech, available, listen } from "./recognition";
 import { recognizer } from "./recognizer";
-import { extractRequest } from "./voiceCommands";
-import { clearSpeech, isSpeaking, lastSpoken, onSpeech, speak, stop } from "./speech";
+import { extractRequest, focusedControl } from "./voiceCommands";
+import { announceButtons, clearSpeech, isSpeaking, lastSpoken, onSpeech, speak, stop } from "./speech";
 import { captureProfile, getState } from "./store";
 import { getReadingActive, onReaderIdle, pauseReading } from "./reading";
 import { startLockSession, stopLockSession, onLockStop, lockSessionActive } from "./lockSession";
@@ -64,6 +65,7 @@ export function endVoice(notice = "") {
   update({enabled:false, lock:false, phase:"idle", busy:false, preview:"", notice});
   if (wasLocked) stopLockSession();
   quietCamera();
+  quietDistance();
   pauseReading();
   stop();
 }
@@ -119,7 +121,7 @@ function openTurn() {
           speak("Microphone off.", {private:true,force:true});
           return;
         }
-        const input = extractRequest(text, wake);
+        const input = extractRequest(text, wake && !(foreground && focusedControl(command, route)));
         if (input === null) { schedule(); return; }
         wake = false;
         if (!input) {
@@ -136,7 +138,7 @@ function openTurn() {
   } catch { lost("unknown"); }
 }
 
-export async function startVoice() {
+export async function startVoice(fromButton = false) {
   if (privateScreen(route) || !foreground) return;
   if (!available()) {
     endVoice("Speech input is unavailable here. Type in Chat or use your keyboard microphone.");
@@ -163,19 +165,32 @@ export async function startVoice() {
       if (token !== turn) { if (lock) stopLockSession(); return; }
       update({lock,notice:lock ? "" : "Screen-off speech unavailable. Keep VICA open."});
     }
-    if (token === turn) openTurn();
+    if (token === turn) {
+      if (fromButton && announceButtons()) speak("Microphone on.", { force:true, private:true, control:true });
+      else openTurn();
+    }
   } catch { if (token === turn) lost("not-allowed"); }
 }
 export function pressMic() {
   if (isSpeaking() || getReadingActive()) {
     pauseReading();
     stop();
-    if (state.enabled) { wake = false; update({phase:"starting"}); schedule(100); }
-    else void startVoice();
+    if (state.enabled) {
+      wake = false;
+      update({phase:"starting"});
+      if (announceButtons()) speak("Talk now.", {force:true, private:true, control:true});
+      else schedule(100);
+    }
+    else void startVoice(true);
   } else if (state.enabled && state.phase === "waiting") {
-    detach(); wake = false; update({phase:"starting"}); openTurn();
-  } else if (state.enabled || state.busy) endVoice("Microphone off.");
-  else void startVoice();
+    detach(); wake = false; update({phase:"starting"});
+    if (announceButtons()) speak("Talk now.", {force:true, private:true, control:true});
+    else openTurn();
+  } else if (state.enabled || state.busy) {
+    endVoice("Microphone off.");
+    if (announceButtons()) speak("Microphone off.", {force:true,private:true,control:true});
+  }
+  else void startVoice(true);
 }
 
 export function replay(text = lastSpoken() || greeting()) {
@@ -251,7 +266,7 @@ export function mountConversation() {
     if (e.text) {
       detach();
       if (!e.private && foreground && !privateScreen(route)) append("vica",e.text);
-      update({preview:"",phase:e.playing ? "speaking" : state.enabled ? "starting" : "idle"});
+      update({preview:"",phase:e.playing && !e.control ? "speaking" : state.enabled ? "starting" : "idle"});
     } else {
       update({phase:state.enabled ? "starting" : "idle",
         ...(e.failed && !e.private ? {notice:audioRetry} : {})});

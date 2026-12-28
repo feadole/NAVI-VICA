@@ -19,3 +19,14 @@ export function parseReminder(text:string) {
     .replace(/\b(daily|every day)\b/gi,"").trim().replace(/^(?:for |to )?(?:take )?(?:my )?/i,"").trim();
   return name && name.length <= 100 ? {name,hour,minute} : null;
 }
+
+// A small set of non-destructive controls remains usable while a foreground
+// voice session is waiting for its wake word. Never launch a new sensor,
+// share anything, open an external app or approve a selection in this state.
+export function focusedControl(raw: string, route: string) {
+  const request = raw.trim().toLowerCase().replace(/^please /,"").replace(/[.!?]+$/, "");
+  if (route === "/detect") return /^(?:stop camera|close camera|stop describing|pause descriptions|zoom in|zoom out|reset zoom|describe again|repeat description)$/.test(request);
+  if (route === "/distance") return /^(?:stop measuring|stop camera|stop distance|how far|repeat distance|pause measurements)$/.test(request);
+  if (route === "/walk" || route === "/navigate") return /^(?:stop navigation|stop guidance|pause guidance|pause navigation|how far to the next turn|next turn|repeat directions)$/.test(request);
+  return false;
+}

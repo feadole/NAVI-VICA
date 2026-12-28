@@ -1,7 +1,8 @@
 import React, { useCallback, useRef, useState } from "react";
 import {
-  ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, AppState, Platform, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
+import { Pressable } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useIsFocused } from "@react-navigation/native";
 import { router, useFocusEffect } from "expo-router";

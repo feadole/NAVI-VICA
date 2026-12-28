@@ -72,3 +72,12 @@ test("transit shares only a named destination with a supported provider, excludi
   assert.throws(() => mapLink("Apple Maps", "", "transit"));
   assert.throws(() => mapLink("Yandex", "Central Park", "transit"));
 });
+
+test("everyday walking requests preserve the actual place and leave other commands untouched", () => {
+  assert.equal(requestedDestination("Let's walk together to Central Station"), "Central Station");
+  assert.equal(requestedDestination("I want to go to 24 Pine Street on foot!"), "24 Pine Street");
+  assert.equal(requestedDestination("Plan a walk to the hospital"), "hospital");
+  assert.equal(requestedDestination("Let's go together"), "");
+  assert.equal(requestedDestination("Stop guidance"), null);
+  assert.equal(requestedDestination("How far to the next turn?"), null);
+});

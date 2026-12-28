@@ -3,8 +3,9 @@
 import React from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
-  View, Text, Pressable, StyleSheet, ViewStyle, TextStyle, StyleProp,
+  View, Text, StyleSheet, ViewStyle, TextStyle, StyleProp,
 } from "react-native";
+import { Pressable } from "./Pressable";
 import { colors, font, radius, type } from "../theme";
 
 /* ---------- layout ---------- */

@@ -1,13 +1,13 @@
 import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform,
-  Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+  ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Svg, { Circle, Path } from "react-native-svg";
-import * as Location from "expo-location";
+import { Pressable } from "../components/Pressable";
 import { colors, font, radius, space, type } from "../theme";
 import { ScreenHeader } from "../components/ui";
 import {
@@ -16,9 +16,12 @@ import {
 } from "../lib/directions";
 import { getState, setState } from "../lib/store";
 import { speak } from "../lib/speech";
-import { useGuidanceCommands } from "../lib/guidanceSession";
+import { currentPosition, useGuidanceCommands } from "../lib/guidanceSession";
+import { startsGuidance } from "../lib/guidance";
 
-const providers: MapsProvider[] = Platform.OS === "ios"
+const appleBrowser = Platform.OS === "web" && typeof navigator !== "undefined" &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const providers: MapsProvider[] = Platform.OS === "ios" || appleBrowser
   ? ["Apple Maps", "Google Maps", "Yandex"]
   : ["Google Maps", "Yandex"];
 
@@ -56,37 +59,34 @@ function ShareLocation() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fallback, setFallback] = useState("");
-  const request = useRef(0);
+  const request = useRef<AbortController | null>(null);
 
   useFocusEffect(useCallback(() => {
     setBusy(false);
     setError("");
     setFallback("");
-    return () => { request.current++; };
+    return () => { request.current?.abort(); };
   }, []));
 
   async function share() {
     if (busy) return;
-    const token = ++request.current;
+    const token = request.current = new AbortController();
     setBusy(true);
     setError("");
     setFallback("");
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pin = "";
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (request.current !== token) return;
-      if (!permission.granted) {
-        setError("To share a pin, allow location access in Settings. You can still open directions.");
-        return;
-      }
       const position = await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        currentPosition(token.signal),
         new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 15000); }),
       ]);
-      if (request.current !== token) return;
-      if (!position) {
-        setError("Location timed out. Check your GPS and try again.");
+      if (token.signal.aborted) return;
+      if (!position || !(Math.abs(Date.now() - position.timestamp) <= 15000) ||
+          position.coords.accuracy == null || !(position.coords.accuracy > 0 && position.coords.accuracy <= 50)) {
+        const warning = "I couldn’t get a recent, accurate location. Check your GPS and try again.";
+        setError(warning);
+        speak(warning);
         return;
       }
       const { latitude, longitude } = position.coords;
@@ -95,20 +95,23 @@ function ShareLocation() {
       // retain the coordinates in the user's activity history.
       await Share.share({ message: `My approximate location is ${pin}` });
     } catch (e) {
-      if (request.current !== token || (e instanceof Error && e.name === "AbortError")) return;
-      setError(pin ? "Sharing is unavailable. You can copy this link instead." : "Location is unavailable. Turn on location services and try again.");
+      if (token.signal.aborted || (e instanceof Error && e.name === "AbortError")) return;
+      const warning = pin ? "Sharing is unavailable. You can copy this link instead." : "Location is unavailable. Turn on location services and try again.";
+      setError(warning);
+      speak(warning);
       setFallback(pin);
     } finally {
       clearTimeout(timer);
-      if (request.current === token) setBusy(false);
+      if (!token.signal.aborted) setBusy(false);
+      token.abort();
     }
   }
 
   return (
     <View>
       <Pressable
-        accessibilityRole="button" accessibilityState={{ busy }}
-        onPress={busy ? () => { request.current++; setBusy(false); } : share}
+        accessibilityRole="button" accessibilityLabel={busy ? "Cancel location request" : "Share my location"} accessibilityState={{ busy }}
+        onPress={busy ? () => { request.current?.abort(); setBusy(false); } : share}
         style={({ pressed }) => [styles.share, pressed && styles.pressed]}
       >
         {busy ? <ActivityIndicator color={colors.terraDeep} /> : <Ionicons name="share-social-outline" size={24} color={colors.terraDeep} />}
@@ -190,17 +193,17 @@ export default function NavigateScreen() {
   }
 
   const search = isPlaceSearch(dest);
-  async function openMaps(preview = false) {
+  async function openMaps(preview = false, maps = provider, voice = false) {
     if (opening) return;
     if (isHome(dest)) {
       if (!home) return editHome();
       setDest(home);
-      speak(transit && !preview ? transitPrompt("home", provider) : "Home selected. Say plan a walk.");
+      speak(transit && !preview ? transitPrompt("home", maps) : "Home selected. Say plan a walk.");
       setMessage("");
       return;
     }
     if (transit && !preview && (!dest.trim() || search)) {
-      const prompt = transitPrompt(dest, provider);
+      const prompt = transitPrompt(dest, maps);
       speak(prompt);
       setMessage(prompt);
       field.current?.focus();
@@ -217,18 +220,21 @@ export default function NavigateScreen() {
     Keyboard.dismiss();
     if (preview) {
       setMode("walking");
-      prepareWalk(dest.trim(), provider);
+      prepareWalk(dest.trim(), maps);
       router.push("/walk");
       return;
     }
     setOpening(true);
     setMessage("");
     try {
-      if (transit) speak("Opening " + provider + " for transit directions.");
-      await Linking.openURL(mapLink(provider, dest, mode));
+      speak("Opening " + maps + (transit ? " for transit directions." : "."));
+      const url = mapLink(maps, dest, mode);
+      // A voice command does not confer browser permission to open a popup.
+      if (voice && Platform.OS === "web") window.location.assign(url);
+      else await Linking.openURL(url);
     } catch {
       speak("Couldn’t open the map. Choose another map or check your internet connection.");
-      setMessage(`Couldn’t open ${provider}. Choose another map or check your internet connection.`);
+      setMessage(`Couldn’t open ${maps}. Choose another map or check your internet connection.`);
       scroll.current?.scrollTo({ y: 0 });
     } finally {
       setOpening(false);
@@ -257,29 +263,36 @@ export default function NavigateScreen() {
     const requested = requestedTransit(text);
     if (requested !== null) { selectMode("transit", requested || dest); return true; }
     if (/^(?:walk|walking|walking mode|on foot)$/i.test(text)) { selectMode("walking"); return true; }
+    const external = text.match(/^(use|open) (apple maps|google maps|yandex(?: maps)?)$/i);
+    if (external) {
+      const maps = providers.find(p => external[2].toLowerCase().startsWith(p.toLowerCase()));
+      if (!maps || (transit && !supportsTransit(maps))) {
+        speak("That map isn’t available here. Say use " + providers[0] + ".");
+      } else {
+        setProvider(maps);
+        if (external[1].toLowerCase() === "open") void openMaps(false, maps, true);
+        else speak(transit ? transitPrompt(dest === home && home ? "home" : dest, maps)
+          : maps + " selected. Say open " + maps + " to share this destination, or plan a walk.");
+      }
+      return true;
+    }
     if (transit) {
-      if (text.toLowerCase() === "open " + provider.toLowerCase()) {
-        void openMaps();
-        return true;
-      }
-      if (/^(?:use|open) (?:apple maps|google maps|yandex(?: maps)?)$/i.test(text)) {
-        const choice = providers.find(p => text.toLowerCase().endsWith(p.toLowerCase()) && supportsTransit(p));
-        if (choice) setProvider(choice);
-        speak((choice ? "" : "That map is unavailable for transit here. ") + transitPrompt(dest === home && home ? "home" : dest, choice ?? provider));
-        return true;
-      }
       if (/^(?:repeat|where to|what can i say|plan (?:a )?route|open maps|start navigation)$/i.test(text)) {
         speak(transitPrompt(dest === home && home ? "home" : dest, provider));
         return true;
       }
     }
-    if (/^(?:plan (?:a |my |the )?(?:walk|route)|preview (?:the )?(?:walk|route)|start (?:navigation|guidance))$/i.test(text)) {
+    if (startsGuidance(text) || /^(?:plan (?:a |my |the )?(?:walk|route)|preview (?:the )?(?:walk|route)|start (?:navigation|guidance))$/i.test(text)) {
       void openMaps(true);
       return true;
     }
     if (/^(?:set|edit|change) (?:my )?home(?: address)?$/i.test(text)) { editHome(); return true; }
     if (/^(?:repeat|where to|what can i say)$/i.test(text)) {
       speak(dest ? "Say plan a walk, or say destination followed by another place." : "Say destination followed by a place, or say pharmacy, bus stop, park, groceries or hospital.");
+      return true;
+    }
+    if (/^(?:open maps|open map app)$/i.test(text)) {
+      speak("Say open " + provider + " to share this destination, or plan a walk.");
       return true;
     }
     const shortcut = shortcuts.find(item => item.query !== "home" && text.toLowerCase() === item.title.toLowerCase());
@@ -325,7 +338,7 @@ export default function NavigateScreen() {
             <Text style={styles.caption}>
               {editing ? "Saved on this device. Anyone using this profile can see the address."
                 : transit ? "Say “Open " + provider + "” to share a specific destination for transit directions."
-                : dest ? "Say “Plan a walk” or “Transit”." : "Try saying “Transit to Central Park”."}
+                : dest ? "Say “Plan a walk” or “Transit”." : "Say “Find a pharmacy” or “Take me to” and a place."}
             </Text>
           </View>
           {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
@@ -345,7 +358,7 @@ export default function NavigateScreen() {
             <>
               <View style={styles.providers}>
                 {(["walking", "transit"] as const).map(item => (
-                  <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: mode === item }}
+                  <Pressable key={item} accessibilityRole="button" accessibilityLabel={item === "transit" ? "Transit" : "Walking"} accessibilityState={{ selected: mode === item }}
                     onPress={() => selectMode(item)} style={[styles.provider, mode === item && styles.selected]}>
                     <Text style={[styles.placeLabel, mode === item && { color: colors.terraDeep }]}>
                       {item === "transit" ? "Transit" : "Walking"}
@@ -354,6 +367,12 @@ export default function NavigateScreen() {
                 ))}
               </View>
               {!transit && <>
+                <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
+                  onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+                  <Ionicons name="footsteps" size={23} color={colors.white} />
+                  <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
+                  <Ionicons name="arrow-forward" color={colors.white} size={20} />
+                </Pressable>
                 <View style={styles.headingRow}>
                   <Text style={styles.section}>Quick places</Text>
                   {!!home && <Pressable accessibilityRole="button" onPress={editHome} style={styles.link}>
@@ -380,18 +399,12 @@ export default function NavigateScreen() {
                     );
                   })}
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
-                  onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-                  <Ionicons name="footsteps" size={23} color={colors.white} />
-                  <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
-                  <Ionicons name="arrow-forward" color={colors.white} size={20} />
-                </Pressable>
               </>}
               <Text style={styles.section}>{transit ? "Transit directions" : "Open with"}</Text>
               {transit && <Text style={type.body}>Enter a place name or address. Opening the map shares your destination. Check routes, times and accessibility in the map app.</Text>}
               <View style={styles.providers}>
                 {providers.filter(name => !transit || supportsTransit(name)).map(name => (
-                  <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: provider === name }}
+                  <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: provider === name }}
                     onPress={() => { setProvider(name); setMessage(""); }}
                     style={[styles.provider, name === provider && styles.selected]}>
                     <Text style={[styles.placeLabel, name === provider && { color: colors.terraDeep }]}>{name}</Text>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { choiceIndex, cue, handleGuidanceCommand, makeTracker, range, registerGuidance } from "../lib/guidance.ts";
+import { askingDistance, choiceIndex, cue, guidanceSummary, startsGuidance, handleGuidanceCommand, makeTracker, range, registerGuidance } from "../lib/guidance.ts";
 
 const now = 123450000;
 const meters = 6371000 * Math.PI / 180;
@@ -74,6 +74,46 @@ test("reversing and jumping across the route do not continue stale forward guida
 test("a shaky endpoint and a selected place far from the route do not imply arrival", () => {
   const match = makeTracker(walk);
   assert.equal(match({ ...fix(100, 97), accuracy: 18 }, now).progress.nearEnd, false);
-  assert.equal(match(fix(118, 100), now).progress.nearEnd, false);
+  assert.equal(match(fix(118, 100), now).status, "off");
   assert.equal(match(fix(100, 97), now).progress.nearEnd, true);
+});
+
+test("an ambiguous intersection or close parallel path never counts as a particular turn", () => {
+  const doubled = { ...walk, path: [xy(0,0), xy(100,0), xy(100,8), xy(0,8)] };
+  assert.equal(makeTracker(doubled)(fix(40,4), now).status, "uncertain");
+  const crossing = { ...walk, path: [xy(0,0), xy(100,100), xy(0,100), xy(100,0)] };
+  assert.equal(makeTracker(crossing)(fix(50,50), now).status, "uncertain");
+});
+
+test("gradually walking back is caught even with small changes between readings", () => {
+  const match = makeTracker(walk);
+  for (const [x, t] of [[65,0],[61,4000],[57,8000]]) {
+    assert.equal(match(fix(x,0,t), now+t).status, "matched");
+  }
+  assert.equal(match(fix(53,0,12000), now+12000).status, "uncertain");
+});
+
+test("spoken guidance keeps route distance separate from obstacle range and GPS precision", () => {
+  const match = makeTracker(walk);
+  const { progress } = match({...fix(96,0),accuracy:9}, now);
+  const message = cue(walk, progress);
+  assert.match(message, /can’t pinpoint/);
+  const reply = guidanceSummary({ message, progress });
+  assert.match(reply, /about 100 meters left.*accuracy is about 9 meters/);
+  assert.doesNotMatch(reply, /4 meters|[0-9] steps|clear|safe/);
+  assert.equal(guidanceSummary({message:"GPS unavailable"}), "GPS unavailable");
+  for (const f of [fix(0,0,-11000), fix(0,0,3000), {...fix(0,0), accuracy:0}]) {
+    assert.equal(makeTracker(walk)(f,now).status, "poor");
+  }
+});
+
+test("voice can request the live walk, confirm a choice and ask for progress", () => {
+  for (const text of ["Let’s go together", "Start walking", "Resume navigation", "Walk with me"]) assert.ok(startsGuidance(text));
+  for (const text of ["How far", "How much further", "How far to the next turn", "How far away is my destination"]) assert.ok(askingDistance(text));
+  for (const text of ["Is it safe to cross", "Stop navigation", "How far is the chair"]) {
+    assert.ok(!startsGuidance(text));
+    assert.ok(!askingDistance(text));
+  }
+  assert.equal(choiceIndex("I want the third one"),2);
+  assert.equal(choiceIndex("go with option two"),1);
 });

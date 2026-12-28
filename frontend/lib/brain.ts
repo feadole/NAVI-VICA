@@ -7,7 +7,8 @@ import { handleContactRequest } from "./contactVoice";
 import { handleCompanionCommand } from "./companion";
 import { requestedDestination, requestedTransit, queueDestination } from "./directions";
 import { handleReaderCommand, queueReading, queueScan } from "./reading";
-import { handleGuidanceCommand } from "./guidance";
+import { asksForDistance, handleDistanceCommand, queueDistance, stepCommand } from "./distance";
+import { handleGuidanceCommand, startsGuidance } from "./guidance";
 import { handleMedicineCommand, prepareMedicine } from "./medicineVoice";
 import { handleCameraCommand, queueCamera, sceneRequest } from "./cameraVoice";
 import { parseReminder } from "./voiceCommands";
@@ -54,7 +55,7 @@ const clock = (d:Date) => d.toLocaleTimeString(language().tts, { hour:"numeric",
 const screenLabels: Record<string,string> = {
   "/navi-bi":"NAVI-BI. Say try a check-in, or choose a communication setup.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
   "/read":"Reader", "/walk":"Walking directions", "/navigate":"Navigate", "/meds":"Medicines",
-  "/health":"Health", "/pair":"Wearable demo", "/sos":"Get help", "/detect":"Camera", "/setup":"Personalize",
+  "/health":"Health", "/pair":"Wearable demo", "/sos":"Get help", "/detect":"Camera", "/distance":"Distance. Stay in place. Say measure distance.", "/setup":"Personalize",
 };
 export function screenLabel(path:string) {
   return screenLabels[path] || "NAVI-VICA";
@@ -76,7 +77,26 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     router.navigate("/sos");
     return named(labels.tileSos, "I’ve opened emergency help. Choose a number to call. Nobody has been contacted.");
   }
-  if (handleCameraCommand(text) || handleGuidanceCommand(text) || handleReaderCommand(text) || handleMedicineCommand(text)) return null;
+  const step = stepCommand(c);
+  if (step !== null) {
+    if (step === "invalid") return "Please say a measured step length in whole centimeters, from 10 to 150.";
+    setState(s=>({profile:{ ...s.profile, stepLengthCm:step === "clear" ? undefined : step }}));
+    return step === "clear" ? "Distance in meters only." : "Step length saved. " + step + " centimeters.";
+  }
+  if (handleDistanceCommand(c) || handleGuidanceCommand(text)) return null;
+  if (asksForDistance(c,path)) {
+    queueDistance();
+    router.navigate("/distance");
+    return null;
+  }
+  if (/^(?:is (?:it|the (?:way|path|road)) (?:safe|clear)|can i (?:walk|cross|move|step|go) (?:forward|ahead|here|now)|is it safe to (?:go|walk|cross|move|step)(?: .*)?)$/.test(c))
+    return "I can’t confirm a safe path or crossing. Pause and check with your mobility aid or ask for help.";
+  if (/^(?:turn on|enable|turn off|disable) (?:button announcements|spoken buttons|button feedback)$/.test(c)) {
+    const announceButtons = /^(turn on|enable)/.test(c);
+    setState(s=>({profile:{...s.profile,announceButtons}}));
+    return "Button announcements " + (announceButtons ? "on." : "off.");
+  }
+  if (handleCameraCommand(text) || handleReaderCommand(text) || handleMedicineCommand(text)) return null;
   if (/^(?:go )?back$|^previous screen$/.test(c)) {
     if (router.canGoBack()) { router.back(); return "Going back."; }
     return "You’re already on the first screen.";
@@ -131,6 +151,10 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   }
   if (/^(?:go to |open )?(?:home screen|main screen|home page|home)$/.test(c)) {
     router.dismissTo("/home"); return labels.barHome;
+  }
+  if (startsGuidance(c) || /^(?:guide me|plan a walk|walk with me)$/.test(c)) {
+    router.navigate("/navigate");
+    return "Let’s plan a walk together. Say destination, followed by a place or address.";
   }
   const transit = requestedTransit(text);
   if (transit !== null) { queueDestination(transit, "transit"); router.navigate("/navigate"); return null; }

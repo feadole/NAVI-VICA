@@ -1,7 +1,8 @@
 import React, { useCallback, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Image, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, Vibration, View,
+  Image, Platform, ScrollView, StyleSheet, Text, Vibration, View,
 } from "react-native";
+import { Pressable, Switch } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";

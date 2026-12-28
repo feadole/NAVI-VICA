@@ -113,3 +113,26 @@ export function cropFrame(videoW: number, videoH: number, viewW: number, viewH: 
   const w = viewW / scale, h = viewH / scale;
   return { x: (videoW - w) / 2, y: (videoH - h) / 2, w, h };
 }
+
+type Located = Detection & {box?: [number,number,number,number]};
+
+// Only announce a local object if it recurs in the same part of a second
+// frame. Match each prior object once. Geometry is never used for distance.
+export function confirmedObjects(before: Located[], after: Located[]) {
+  const prior = before.filter(a=>a.confidence >= .5 && a.confidence <= 1);
+  return after.filter(b=>{
+    const box = b.box;
+    if (!box || !(b.confidence >= .5 && b.confidence <= 1)) return false;
+    const index = prior.findIndex(a=>{
+      if (a.class_name !== b.class_name || a.position !== b.position || !a.box) return false;
+      const [x,y,w,h] = a.box;
+      const [u,v,width,height] = box;
+      if (!(w>0 && h>0 && width>0 && height>0)) return false;
+      const area = Math.max(0,Math.min(x+w,u+width)-Math.max(x,u)) * Math.max(0,Math.min(y+h,v+height)-Math.max(y,v));
+      return area/(w*h+width*height-area) >= .35;
+    });
+    if (index < 0) return false;
+    prior.splice(index,1);
+    return true;
+  });
+}
