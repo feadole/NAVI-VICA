@@ -1,12 +1,18 @@
-# NAVI-VICA web 2.6
+# NAVI-VICA web 2.7
 
-NAVI-VICA is a voice-first assistive companion for older adults and people with disabilities. VICA runs on the phone. Voice, chat, reading, walking directions and contacts are available without buying hardware. The optional NAVI-BI preview explores the communication modes of Adole Faith’s folding flying companion concept. It does not control physical hardware.
+NAVI-VICA is an assistive web app for people with disabilities, Deaf and hard-of-hearing people, older adults and people living with health conditions. Type, use captions, show a written message, speak or combine these options. Reading, walking directions and daily care work without extra hardware. The optional NAVI-BI preview explores the communication modes of Adole Faith’s folding flying companion concept. It does not control physical hardware.
 
-## A five-minute review
+## Review with sound off
 
-Use fictional data and a full browser over HTTPS. Tap **Talk to VICA** once, grant access and say “Hello there”. Ask “Create an account” or type it. Confirm the name and approve the passkey prompt if supported. Say “Use email” for a password-based profile. VICA confirms the address and pauses listening before password entry. Select **Listen** for help. Sign back in at the same address using the same browser storage.
+Select **Speech off** before sign-in or enter “text only”. Create a profile using the on-screen prompts. Confirm that no microphone is requested and no automatic speech plays. On Home, open **Live captions** and type a message. **Show message** opens it in large text with the microphone off. **Speak** is optional. **Start live captions** needs permission to listen to a consenting speaker. Check written warnings, directions, medication status, and **Emergency → Show a help message**. Select **Read text → View large text** to review text without audio. **My health** and **Care organizer** are separate quick actions. Changing the first shortcut in **Personalize** reorders them.
 
-Use **My account → Personalize VICA** to change the greeting and first shortcut. Use **Voice and accessibility** to set button announcements, vibration and speech. Say “Switch account” or open **My account**, then tap **Switch account** to lock the current profile. Each person verifies their own identity.
+The browser remembers automatic speech separately from private profile records. **Speech off** suppresses spoken alerts and button names too. It leaves screen-reader output to the operating system. Explicit playback remains available. Keep the screen in view for alerts. **Text only** also stops the assistant microphone. Use the separate stop control to end a live caption session.
+
+## Review with speech on
+
+Use fictional data and a full browser over HTTPS. Choose **Speech on**, then tap **Talk to VICA** once, grant access and say “Hello there”. Ask “Create an account” or type it. Confirm the name and approve the passkey prompt if supported. Say “Use email” for a password-based profile. VICA confirms the address and pauses listening before password entry. Select **Listen** for help. Sign back in at the same address using the same browser storage.
+
+Use **My account → Personalize VICA** to change the greeting and first shortcut. Use **Accessibility settings** to set button announcements, vibration and speech. Say “Switch account” or open **My account**, then tap **Switch account** to lock the current profile. Each person verifies their own identity.
 
 1. Start **Talk to VICA** if the microphone is off. Ask “What time is it?” and then “Repeat.” After a quiet interval say “Open chat.” Speak or type a request. Use **Listen** to replay a reply. Say “Stop listening” or press **Stop** to end the session.
 2. Ask “Read this” and point the rear camera at a test page. Cancel the countdown or let it scan. Try a photo or paste a paragraph in **Read text**. Pause, skip, change speed and replay. Check important words against the original. OCR can misread names, amounts or medicine labels.

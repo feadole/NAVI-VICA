@@ -35,10 +35,10 @@ export function useAccessVoice(command:(value:string)=>void, display:(value:stri
     stop();
     setPhase("off");
   }
-  function say(message:string) {
+  function say(message:string,intentional=false) {
     output.current(message);
     setAudioProblem("");
-    speak(message,{private:true,force:true,onError:()=>{
+    speak(message,{private:true,force:true,intentional,onError:()=>{
       setAudioProblem("Audio didn’t play. Check your volume or use the message box.");
     }});
   }

@@ -11,7 +11,7 @@ import { colors, font, space, type } from "../theme";
 import { Card, PillButton, Row, ScreenHeader, SectionLabel } from "../components/ui";
 import { getState, setState, subscribe, type Profile } from "../lib/store";
 import { useConversation } from "../lib/conversation";
-import { onSpeech, speak, stop } from "../lib/speech";
+import { onSpeech, speak, stop, useSpokenFeedback } from "../lib/speech";
 import { modes, setups, registerCompanion, type Action, type Face } from "../lib/companion";
 
 const initial = "Hello! I’m NAVI-BI.";
@@ -52,7 +52,8 @@ export default function Companion() {
   const [vibrationError,setVibrationError] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const mode = profile.faceMode || "face";
-  const audio = profile.companionVoice !== false;
+  const spoken = useSpokenFeedback();
+  const audio = spoken && profile.companionVoice !== false;
   const vibrate = !!profile.companionBuzz;
   const update = (patch: Partial<Profile>) => setState(s=>({profile:{...s.profile,...patch}}));
   const top = () => scroll.current?.scrollTo({y:0,animated:false});
@@ -151,9 +152,10 @@ export default function Companion() {
         </View>
         {(["voice","vibration"] as const).map(channel=><View key={channel} style={styles.row}>
           <Text style={type.bodyBold}>{channel==="voice"?"Companion voice":"Phone vibration"}</Text>
-          <Switch value={channel==="voice"?audio:vibrate} accessibilityLabel={channel==="voice"?"Companion voice":"Phone vibration"}
+          <Switch disabled={channel==="voice"&&!spoken} value={channel==="voice"?audio:vibrate} accessibilityLabel={channel==="voice"?"Companion voice":"Phone vibration"}
             onValueChange={enabled=>run({channel,enabled})}/>
         </View>)}
+        {!spoken && <Text style={type.sub}>Speech is off. You can turn it back on in Settings.</Text>}
         {vibrationError && <Text accessibilityRole="alert" style={type.body}>This device or browser did not allow vibration.</Text>}
       </Card>
       <Text style={type.h3}>Communication setup</Text>

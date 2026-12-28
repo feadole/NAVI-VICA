@@ -44,7 +44,7 @@ export default function Safety() {
         <Text style={type.body}>Keep VICA open on this screen or another tool. I’ll ask how you’re doing. No one is contacted automatically.</Text>
         {at ? <>
           <Text style={type.bodyBold} accessibilityLiveRegion="polite">
-            {due?"It’s time to check in. You can say “I’m OK”." : "Next check-in at "+new Date(at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
+            {due?"It’s time to check in. Choose or say “I’m OK”." : "Next check-in at "+new Date(at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}
           </Text>
           <PillButton label={due?"I’m OK":"Cancel check-in"} kind={due?"primary":"soft"} onPress={()=>schedule(0)} />
         </> : <>

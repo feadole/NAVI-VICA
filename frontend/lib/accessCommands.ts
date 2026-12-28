@@ -19,7 +19,7 @@ function addressOf(raw:string) {
 }
 const promptName = "What name would you like me to use?";
 const promptAddress = "What’s your email address? You can say “at” and “dot”. Keep your password private.";
-const hint = "Say “sign me in” or “create an account”. You can also type either request.";
+const hint = "Type or say “sign me in” or “create an account”.";
 const yes = /^(?:yes|yeah|yep|ok|okay|sure|correct|that(?:'s| is) (?:it|right|correct)|continue|confirm|go ahead|do it|please do)(?: please)?$/;
 const no = /^(?:no|nope|incorrect|change it|try again|start over|that's wrong|that is wrong)$/;
 export function accessCommand(state:AccessState, raw:string, options:AccessOptions):AccessTurn {
@@ -31,9 +31,9 @@ export function accessCommand(state:AccessState, raw:string, options:AccessOptio
     ({reply,next:{...state,...patch},action});
   const device = options.native ? "device biometrics" : "a passkey";
   const repeat = state.step === "name" ? promptName : state.step === "address" ? promptAddress
-    : state.step === "checkName" ? "Is the name on the screen correct? Say yes or no."
-    : state.step === "checkAddress" ? "Is the email on the screen correct? Say yes or no."
-    : state.step === "verify" ? "Say continue to open device verification." : hint;
+    : state.step === "checkName" ? "Is the name on the screen correct? Choose yes or no."
+    : state.step === "checkAddress" ? "Is the email on the screen correct? Choose yes or no."
+    : state.step === "verify" ? "Choose Continue for device verification." : hint;
   if (/^(?:stop|stop listening|mute|turn off (?:the )?mic(?:rophone)?|be quiet)$/.test(words))
     return turn("Microphone off. You can still type.",{}, "stop");
   if (/^(?:never mind|nevermind|cancel|go back|reset|start over|back|close)$/.test(words))
@@ -62,8 +62,10 @@ export function accessCommand(state:AccessState, raw:string, options:AccessOptio
     if (useKey) return turn("Please confirm your identity on this device.",{...next,step:"verify"},"verify");
     return turn((key ? "I can’t find a device sign-in here. " : "") + promptAddress,next);
   }
+  if (/\b(?:(?:live )?captions?|hard of hearing|deaf|show (?:a )?message|communicat(?:e|ion)|(?:can.t|cannot) (?:hear|speak)|text only)\b/.test(words))
+    return turn("You can type here without a microphone. After sign-in, choose Live captions to follow speech or show someone a message. " + repeat);
   if (/\b(help|help me|i need help|assist me|what can you do|what do i do|how does this work|what should i say|i'm stuck)\b/.test(words))
-    return turn("I’m here to help. " + repeat + (state.step==="welcome"?" Once you’re signed in, I can read text, describe objects or plan a walk.":""));
+    return turn("I’m here to help. " + repeat + (state.step==="welcome"?" Once signed in, you can use live captions, read text or plan a route.":""));
   if (!words || /^(?:(?:hey|hello|hi|hiya|hey there|hello there|hi there|good morning|good evening|are you there|can you hear me|how are you) ?)+$/.test(words))
     return turn("Hello, I’m here. " + repeat);
   if (/\b(?:navigate|navigation|directions|pharmacy|read this|read text|open|camera|look around|medicines|reminders|chat|navi ?b[iy]?)\b/.test(words))
@@ -83,12 +85,12 @@ export function accessCommand(state:AccessState, raw:string, options:AccessOptio
     const name=clean.replace(/^(?:no[, ]+)?(?:my name is|my name's|call me|i am|i'm|it is|it's)\s+/i,"").trim();
     if (yes.test(words) || no.test(words) || !/^[\p{L}][\p{L}\p{M} .’'\-]{0,39}$/u.test(name) || name.split(/\s+/).length>5)
       return turn("Please tell me just the name you’d like me to use.");
-    return turn("Should I call you " + name + "? Say yes or no.",{name,step:"checkName"});
+    return turn("Should I call you " + name + "? Choose yes or no.",{name,step:"checkName"});
   }
   if (state.step === "address" || state.step === "checkAddress") {
     const address=addressOf(clean);
     if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(address) && address.length<=254)
-      return turn("I heard " + address.replace("@"," at ").replace(/\./g," dot ") + ". Is that right?",{email:address,step:"checkAddress"});
+      return turn("Is " + address + " correct?",{email:address,step:"checkAddress"});
     return turn("I didn’t catch that address. " + promptAddress);
   }
   return turn("I’m here. " + repeat);

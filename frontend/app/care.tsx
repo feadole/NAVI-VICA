@@ -40,7 +40,7 @@ function Field({ label, value, onChange, hint, long, numeric }: {
 }
 
 function readAloud(text: string) {
-  speak(text, { private: true, force: true });
+  speak(text, { private: true, force: true, intentional: true });
 }
 
 function updateCare(update: (current: CareData) => CareData) {

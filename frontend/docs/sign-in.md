@@ -2,7 +2,7 @@
 
 ## First use
 
-The public sign-in screen accepts spoken and typed instructions. Select **Talk to VICA** to authorize speech, or **Listen** for spoken help. Say “Create my account” or “Sign me in”. Use **Create account** and **Sign in** for manual entry. A local password must have at least eight characters. Never say or type a password into chat. The microphone switches off for the password form. If voice assistance was active, it can resume on Home after successful verification. Choose **Keep voice off after sign-in** to opt out.
+The public sign-in screen accepts spoken and typed instructions. Type without microphone access or select **Talk to VICA** to start a voice session. **Speech off** silences automatic speech and spoken alerts across profiles in the same browser. The speaker button requests one spoken prompt. Use “text only” to stop listening and turn off automatic speech together. Say “Create my account” or “Sign me in”. Use **Create account** and **Sign in** for manual entry. A local password must have at least eight characters. Never say or type a password into chat. The microphone switches off for the password form. If voice assistance was active, it can resume on Home after successful verification. Choose **Keep voice off after sign-in** to opt out.
 
 On compatible HTTPS sites, web passkeys use platform verification, WebAuthn and the PRF extension. The browser or device handles approval. A name or spoken phrase alone cannot unlock an account. If the browser requires a user gesture, choose **Try passkey again**. A passkey profile also needs the local encrypted records at this exact origin. A synced passkey alone cannot restore them on another device.
 

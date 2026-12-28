@@ -206,7 +206,7 @@ export default function WalkScreen() {
     }
   }
 
-  function changeStep(next: number) {
+  function changeStep(next: number, readAloud = false) {
     if (!walk) return;
     const selected = walk.steps[next];
     if (!selected) {
@@ -214,8 +214,9 @@ export default function WalkScreen() {
       return;
     }
     setIndex(next);
-    speak("Preview. Step " + (next + 1) + ". " + selected.instruction + (selected.distance > 0
-      ? ". This stretch is " + sayDistance(selected.distance) + "." : "."));
+    say("Preview. Step " + (next + 1) + ". " + selected.instruction + (selected.distance > 0
+      ? ". This stretch is " + sayDistance(selected.distance) + "." : "."),
+      {force:true, private:true, intentional:readAloud});
   }
 
   const step = walk?.steps[index];
@@ -336,7 +337,8 @@ export default function WalkScreen() {
             ) : stage === "start" ? (
               <>
                 <Text style={type.h3}>Where will you start?</Text>
-                <Text style={type.body}>Photon looks up the places you enter. OpenStreetMap.de uses both points to plan your walk. Say “Use my location” for a single fix, or “Start at” followed by an address.</Text>
+                <Text style={type.body}>Choose Use my location for a single GPS fix, or type a starting point below. You can also say “Start at” followed by an address.</Text>
+                <Text style={type.sub}>Photon looks up the places you enter. OpenStreetMap.de uses both points to plan your walk.</Text>
                 <PillButton label="Use my location" onPress={locate} />
                 <Card style={styles.card}>
                   <SectionLabel>Or enter a starting point</SectionLabel>
@@ -352,12 +354,13 @@ export default function WalkScreen() {
                   <>
                     <Card style={[styles.card, { backgroundColor: session.progress ? colors.greenSoft : colors.amberSoft }]}>
                       <SectionLabel>{session.active ? "Live walking guidance" : "Guidance is off"}</SectionLabel>
-                      <Text style={type.h3} accessibilityLiveRegion="polite">{session.message}</Text>
+                      <Text style={type.h3} accessibilityLiveRegion={session.progress ? "polite" : "assertive"}>{session.message}</Text>
                       {session.progress && <>
                         <Text style={type.bodyBold}>{routeDistance(session.progress.remaining, session.progress.accuracy)} left on route</Text>
-                        <Text style={type.sub}>GPS accuracy ±{Math.ceil(session.progress.accuracy)} m · Say “How far?”</Text>
+                        <Text style={type.body}>GPS accuracy ±{Math.ceil(session.progress.accuracy)} m</Text>
                       </>}
-                      <PillButton label="Repeat directions" kind="soft" height={50} onPress={() => speak(guidanceSummary(session))} />
+                      <PillButton label="Read directions aloud" kind="soft" height={50}
+                        onPress={() => say(guidanceSummary(session), { force:true, private:true, intentional:true })} />
                     </Card>
                     {session.progress && <RouteTrace path={walk.path} step={walk.steps[session.progress.next].point}
                       position={session.progress.position} />}
@@ -367,14 +370,14 @@ export default function WalkScreen() {
                   <>
                     {!!gap && <Text style={[type.bodyBold, {color:colors.amber}]}>{gap}</Text>}
                     <PillButton label="Start guidance" onPress={follow} />
-                    <Text style={type.sub}>Follow with GPS and spoken turns. {guidanceNote}</Text>
+                    <Text style={type.body}>Follow turns on screen using GPS. {guidanceNote}</Text>
                     <RouteTrace path={walk.path} step={step.point} />
                     <Card style={styles.card}>
                       <SectionLabel>{`Step ${index + 1} of ${walk.steps.length}`}</SectionLabel>
                       <Text style={type.h3} accessibilityLiveRegion="polite">{step.instruction}</Text>
                       {step.distance > 0 && <Text style={type.bodyBold}>{distance(step.distance)}</Text>}
                       <PillButton label="Read step aloud" height={50} kind="soft"
-                        onPress={() => changeStep(index)}
+                        onPress={() => changeStep(index, true)}
                         icon={<Ionicons name="volume-high" size={21} color={colors.terraDeep} />} />
                       <View style={{ flexDirection: "row", gap: 8 }}>
                         {index > 0 && <PillButton style={styles.flex} kind="outline" label="Previous" onPress={() => changeStep(index - 1)} />}
@@ -391,7 +394,7 @@ export default function WalkScreen() {
             ) : (
               <>
                 <Text style={type.body}>{stage === "origins" ? "Choose where your walk begins." : "Check the address before choosing your destination."}</Text>
-                <Text style={type.bodyBold}>Say “Choose one” or another number.</Text>
+                <Text style={type.bodyBold}>Select a result or say “Choose” and its number.</Text>
                 {places.map((place, i) => <Row key={i} title={place.name}
                   subtitle={[origin && stage === "places" ? distance(range(origin, place)) + " straight-line distance" : "", place.address].filter(Boolean).join(" · ")}
                   icon={<Text style={[type.bodyBold, { color: colors.terraDeep }]}>{i + 1}</Text>}

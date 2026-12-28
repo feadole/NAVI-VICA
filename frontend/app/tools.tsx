@@ -8,12 +8,12 @@ import { colors, space } from "../theme";
 
 const tools = [
   ["Chat", "Speak or type in the same conversation", "chatbubble-ellipses", "/chat"],
-  ["Read text", "Scan a page or listen to pasted text", "book", "/read"],
+  ["Read text", "Scan, enlarge or listen to text", "book", "/read"],
   ["Care organizer", "Notes, appointments, health card and symptoms", "calendar-outline", "/care"],
-  ["Communication", "Live captions and phrases to speak aloud", "chatbubbles-outline", "/communication"],
+  ["Communication", "Live captions, large messages and spoken phrases", "chatbubbles-outline", "/communication"],
   ["Safety", "Check-in timer and suspicious messages", "shield-checkmark-outline", "/safety"],
   ["Account", "Personalize VICA, switch accounts or sign out", "person-circle", "/account"],
-  ["Settings", "Voice, language and on-device chat", "settings", "/settings"],
+  ["Settings", "Text size, speech, language and vibration", "settings", "/settings"],
   ["NAVI-BI", "Try the companion’s face, captions and vibration", "hardware-chip-outline", "/navi-bi"],
   ["Navigate", "Find a place or get walking directions", "navigate", "/navigate"],
   ["Look around", "Describe, magnify or read a scene", "scan", "/detect"],

@@ -24,6 +24,8 @@ export default function SosScreen() {
   const scroll = useRef<ScrollView>(null);
   const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showHelp, setShowHelp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = useState<{ message: string; timestamp: number } | null>(null);
   const request = useRef(0);
@@ -32,14 +34,16 @@ export default function SosScreen() {
   const cancel = useCallback(() => {
     dismissCall();
     request.current++;
-    setBusy(false); setPin(null); setError("");
+    setBusy(false); setPin(null); setError(""); setNotice("");
   }, []);
 
   const openPhone = useCallback(async (raw: string, method: "tel" | "sms", emergency = false) => {
     cancel();
     const id = request.current;
     const number = emergency && raw === "112" ? "112" : contactNumber(raw);
-    if (!number) return setError("Check this contact’s number in Settings.");
+    if (!number) return setError("Check the number and add this person again with a full phone number.");
+    setNotice(method === "tel" ? "Opening the phone app. Check the number there."
+      : "Opening Messages. Write and send your text there.");
     try {
       await Linking.openURL(`${method}:${number}`);
     } catch {
@@ -52,13 +56,13 @@ export default function SosScreen() {
 
   useFocusEffect(useCallback(() => {
     request.current++;
-    setBusy(false); setPin(null); setError(""); setOffer(null);
+    setBusy(false); setPin(null); setError(""); setOffer(null); setNotice(""); setShowHelp(false);
     const blur = focusContacts({
       show(next) {
         setOffer(next);
         if (next) {
           request.current++;
-          setBusy(false); setPin(null); setError("");
+          setBusy(false); setPin(null); setError(""); setNotice(""); setShowHelp(false);
           requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0 }));
         }
       },
@@ -70,7 +74,10 @@ export default function SosScreen() {
 
   useEffect(() => {
     if (!offer) return;
-    const expiry = setTimeout(() => dismissCall(offer), 60000);
+    const expiry = setTimeout(() => {
+      dismissCall(offer);
+      setNotice("That request expired. Choose a saved contact to try again.");
+    }, 60000);
     return () => clearTimeout(expiry);
   }, [offer]);
 
@@ -131,6 +138,7 @@ export default function SosScreen() {
     if (contacts.some(c => contactNumber(c.phone) === number)) return setFormError("That number is already saved.");
     Keyboard.dismiss();
     setState(s => ({ contacts: [...s.contacts, { id: uid(), name: name.trim(), phone: number, relation: relation.trim() }] }));
+    setNotice("Contact saved. Choose Text or Call under My people.");
     speak("Contact saved. Say call " + name.trim() + " to open their details.");
     setName(""); setPhone(""); setRelation(""); setFormError("");
   }
@@ -138,16 +146,24 @@ export default function SosScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScreenHeader title="Get help" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      {!!(error || notice) && <Text accessibilityRole={error ? "alert" : "text"} accessibilityLiveRegion="polite"
+        style={[styles.notice, error ? styles.error : type.bodyBold]}>{error || notice}</Text>}
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {offer && <Card style={styles.card}>
           <SectionLabel>My people</SectionLabel>
-          <Text style={type.bodyBold} accessibilityLiveRegion="polite">{offer.prompt}</Text>
+          <Text style={type.bodyBold} accessibilityLiveRegion="polite">
+            {offer.choices.length ? "Check the person and number, then open the dialer or cancel." : offer.prompt}
+          </Text>
           {offer.choices.map(c => (
             <View key={c.id} style={{ gap: 8 }}>
               <Text style={type.body}>{c.name}{c.relation ? " · " + c.relation : ""}</Text>
               <Text selectable style={type.sub}>{c.phone}</Text>
               <PillButton label={"Open dialer for " + c.name}
-                onPress={() => speak(confirmCall(offer, c.id))} />
+                onPress={() => {
+                  const result = confirmCall(offer, c.id);
+                  setNotice(result);
+                  speak(result);
+                }} />
             </View>
           ))}
           {!offer.choices.length && <PillButton label="Add a person" onPress={() => {
@@ -156,7 +172,11 @@ export default function SosScreen() {
           }} />}
           <PillButton label={offer.choices.length ? "Cancel call" : "Dismiss"} kind="soft" onPress={() => {
             dismissCall(offer);
-            if (offer.choices.length) speak("Cancelled. I didn’t open the phone.");
+            if (offer.choices.length) {
+              const text = "Call cancelled. I didn’t open the phone.";
+              setNotice(text);
+              speak(text);
+            }
           }} />
         </Card>}
         <Card style={[styles.card, { backgroundColor: colors.redFaint, borderColor: colors.redSoft }]}>
@@ -166,7 +186,20 @@ export default function SosScreen() {
           <Text style={{ ...type.body, textAlign: "center" }}>Use 112 where supported, or dial your local emergency number directly.</Text>
           <Text style={{ ...type.sub, textAlign: "center" }}>Calling does not share a pin with your contacts.</Text>
         </Card>
-        {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        <Card style={styles.card}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }}
+            onPress={() => setShowHelp(value => !value)} style={styles.row}>
+            <Ionicons name="chatbubble-outline" size={25} color={colors.terraDeep} />
+            <View style={{ flex: 1 }}>
+              <Text style={type.bodyBold}>{showHelp ? "Hide help message" : "Show a help message"}</Text>
+              <Text style={type.sub}>For someone nearby. Nothing is sent.</Text>
+            </View>
+            <Ionicons name={showHelp ? "chevron-up" : "chevron-down"} color={colors.terraDeep} size={21} />
+          </Pressable>
+          {showHelp && <Text style={type.h2} selectable accessibilityLiveRegion="polite">
+            I need help. Please stay with me. Can we communicate in writing?
+          </Text>}
+        </Card>
         <Card style={styles.card}>
           <Pressable accessibilityRole="button" accessibilityState={{ busy }}
             onPress={busy ? cancel : pin ? share : locate}
@@ -184,24 +217,26 @@ export default function SosScreen() {
           </>}
         </Card>
         <SectionLabel>My people</SectionLabel>
-        <Text style={type.sub}>Say or type “Call my daughter” or use a saved name. You choose whether to open the dialer.</Text>
+        <Text style={type.body}>Choose Text to open Messages or Call to open the phone app.</Text>
         {contacts.map(c => (
           <Card key={c.id} style={styles.card}>
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={type.bodyBold}>{c.name}</Text>
-                {!!c.relation && <Text style={type.sub}>{c.relation}</Text>}
-                <Text selectable style={type.sub}>{c.phone}</Text>
-              </View>
+            <View>
+              <Text style={type.bodyBold}>{c.name}</Text>
+              {!!c.relation && <Text style={type.sub}>{c.relation}</Text>}
+              <Text selectable style={type.body}>{c.phone}</Text>
+            </View>
+            <View style={[styles.row, { flexWrap:"wrap" }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Text ${c.name}`}
                 onPress={() => openPhone(c.phone, "sms")}
-                style={({ pressed }) => [styles.circle, { backgroundColor: colors.terraSoft }, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.action, { backgroundColor: colors.terraSoft }, pressed && styles.pressed]}>
                 <Ionicons name="chatbubble-outline" size={23} color={colors.terraDeep} />
+                <Text style={[type.bodyBold, {color:colors.terraDeep}]}>Text</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={`Call ${c.name}`}
                 onPress={() => openPhone(c.phone, "tel")}
-                style={({ pressed }) => [styles.circle, { backgroundColor: colors.green }, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.action, { backgroundColor: colors.green }, pressed && styles.pressed]}>
                 <Ionicons name="call" size={23} color={colors.white} />
+                <Text style={[type.bodyBold, {color:colors.white}]}>Call</Text>
               </Pressable>
             </View>
             {editing === c.id ? <>
@@ -213,7 +248,9 @@ export default function SosScreen() {
                 setState(s => ({ contacts: s.contacts.map(person => person.id === c.id
                   ? { ...person, relation: editedRole.trim() } : person) }));
                 Keyboard.dismiss(); setEditing("");
-                speak(editedRole.trim() ? "Relationship saved." : "Relationship removed.");
+                const text = editedRole.trim() ? "Relationship saved." : "Relationship removed.";
+                setNotice(text);
+                speak(text);
               }} />
               <PillButton label="Cancel" kind="outline" onPress={() => setEditing("")} />
             </> : <Pressable accessibilityRole="button" accessibilityLabel={"Edit relationship to " + c.name}
@@ -243,7 +280,9 @@ const styles = StyleSheet.create({
   content: { padding: space.screen, paddingTop: 6, gap: space.gapLg },
   card: { padding: 16, gap: space.gap },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48 },
-  circle: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  action: { flexDirection:"row", flexGrow:1, minHeight: 50, gap:8, paddingHorizontal:12, paddingVertical:8,
+    borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  notice: { paddingHorizontal:space.screen, paddingBottom:12 },
   pressed: { opacity: 0.75 },
   field: { minHeight: 52, borderRadius: radius.chip, borderWidth: 1, borderColor: colors.fieldBorder,
     backgroundColor: colors.bg, paddingHorizontal: 14, fontFamily: font.body, fontSize: 17, color: colors.ink },

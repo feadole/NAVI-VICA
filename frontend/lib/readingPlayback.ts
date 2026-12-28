@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform } from "react-native";
 import { readingParts, setReadingActive } from "./reading";
-import { speak, stop } from "./speech";
+import { speak, stop, spokenFeedback } from "./speech";
 import { getState } from "./store";
 
 const soundError = "Speech isn’t available. Check your device’s speech settings. You can still read the text below.";
@@ -62,7 +62,7 @@ export function useReadingPlayback(onPlay: () => void) {
       setIndex(at);
       if (Platform.OS === "web" && !globalThis.speechSynthesis) return finish(soundError);
       const options = {
-        rate, force: true, private: true,
+        rate, force: true, private: true, intentional: true,
         onDone: () => at + 1 < items.length ? read(at + 1) : finish("", true),
         onStopped: () => finish(),
         onError: () => finish(soundError),
@@ -74,7 +74,16 @@ export function useReadingPlayback(onPlay: () => void) {
 
   function accept(value: string) {
     edit(value);
-    play(0, speed, readingParts(value));
+    if (spokenFeedback()) play(0, speed, readingParts(value));
+    else { Keyboard.dismiss(); onPlay(); }
+  }
+
+  function show(at:number) {
+    pause();
+    setIndex(Math.max(0, Math.min(at, parts.length-1)));
+    setFinished(false);
+    setMessage("");
+    onPlay();
   }
 
   function adjust(change: number) {
@@ -84,5 +93,5 @@ export function useReadingPlayback(onPlay: () => void) {
     else speak("Reading speed " + Math.round(rate * 100) + " percent.", { rate });
   }
 
-  return { text, parts, speed, index, playing, finished, message, accept, edit, play, pause, adjust, report, setMessage };
+  return { text, parts, speed, index, playing, finished, message, accept, edit, play, pause, show, adjust, report, setMessage };
 }

@@ -60,6 +60,16 @@ export function appScreenRequest(text:string) {
   return target && Object.prototype.hasOwnProperty.call(screenNames,target) ? screenNames[target] : text;
 }
 
+// Separate sound output from microphone input. A user may want to
+// dictate a request and read the answer without broadcasting it.
+export function feedbackRequest(raw:string) {
+  const cmd=conversationRequest(raw).trim().toLowerCase().replace(/[.!?]+$/, "");
+  if (/^(?:(?:use|switch to|enable) )?(?:text only|text-only|typing only)(?: mode)?$/.test(cmd)) return "text";
+  if (/^(?:(?:turn|switch) off (?:automatic speech|speech|spoken feedback)|(?:(?:turn|switch) )?(?:automatic speech|speech|spoken feedback) off|mute spoken feedback)$/.test(cmd)) return "off";
+  if (/^(?:(?:turn|switch) on (?:automatic speech|speech|spoken feedback)|(?:(?:turn|switch) )?(?:automatic speech|speech|spoken feedback) on|unmute spoken feedback)$/.test(cmd)) return "on";
+  return null;
+}
+
 export const stopListening = (request:string) =>
   /^(?:stop(?: listening| the (?:mic|microphone))?|(?:turn|switch) (?:off (?:the |my )?(?:mic|microphone)|(?:the |my )?(?:mic|microphone) off)|(?:mic|microphone) off|mute (?:the |my )?(?:mic|microphone)|end (?:the |this )?(?:conversation|voice session)|go to sleep)[.!?]*$/i.test(request.trim());
 

@@ -6,8 +6,8 @@ import { clearLocalChat } from "./localChat";
 import { commandText, greeting, handleUtterance, screenLabel } from "./brain";
 import { allowSpeech, available, listen } from "./recognition";
 import { recognizer } from "./recognizer";
-import { conversationRequest, extractRequest, safeInterimReply, startListening, stopListening } from "./voiceCommands";
-import { announceButtons, clearSpeech, isSpeaking, lastSpoken, onSpeech, speak, stop } from "./speech";
+import { conversationRequest, extractRequest, feedbackRequest, safeInterimReply, startListening, stopListening } from "./voiceCommands";
+import { announceButtons, setSpokenFeedback, clearSpeech, isSpeaking, lastSpoken, onSpeech, speak, stop } from "./speech";
 import { captureProfile, getState } from "./store";
 import { getReadingActive, onReaderIdle, pauseReading } from "./reading";
 import { startLockSession, stopLockSession, onLockStop, lockSessionActive } from "./lockSession";
@@ -212,7 +212,7 @@ export function pressMic() {
 
 export function replay(text = lastSpoken() || greeting()) {
   pauseReading();
-  speak(text,{force:true});
+  speak(text,{force:true,intentional:true});
 }
 
 export async function send(raw:string, byVoice = false) {
@@ -225,6 +225,17 @@ export async function send(raw:string, byVoice = false) {
   const valid = captureProfile();
   const history = state.thread;
   const cmd = commandText(conversationRequest(text)).toLowerCase().replace(/[.!?]+$/,"");
+  const preference = foreground && feedbackRequest(text);
+  if (preference) {
+    if (!byVoice) editDraft("");
+    append("me",text);
+    const line = preference === "text" ? "Microphone and automatic speech off. Type in Chat or on Home." :
+      preference === "off" ? "Automatic speech off. Replies will appear on screen." : "Spoken feedback on.";
+    if (preference === "text") endVoice(route === "/home" || route === "/chat" ? "" : line);
+    setSpokenFeedback(preference === "on");
+    speak(line, {force:true});
+    return;
+  }
   if (stopListening(cmd)) {
     endVoice("Microphone off."); editDraft(""); speak("Microphone off.", {force:byVoice}); return;
   }

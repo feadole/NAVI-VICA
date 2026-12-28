@@ -68,12 +68,12 @@ export default function DetectScreen() {
     work.current = null;
     setProgress("");
   }, []);
-  const feedback = useCallback((text: string) => {
+  const feedback = useCallback((text: string, intentional = false) => {
     setMessage(text);
     setAudioFailed(false);
     const done = () => { narrating.current = false; };
     speak(text, {
-      force: true, private: true, onDone: done, onStopped: done,
+      intentional, force: true, private: true, onDone: done, onStopped: done,
       onError: () => { done(); setAudioFailed(true); },
     });
     narrating.current = isSpeaking();
@@ -366,7 +366,7 @@ export default function DetectScreen() {
                 <Text style={type.label}>VICA</Text>
                 <Text accessibilityLiveRegion="polite" style={type.body}>{message}</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel="Listen to camera reply" style={styles.listen}
-                  onPress={() => feedback(message)}>
+                  onPress={() => feedback(message,true)}>
                   <Ionicons name="volume-high" size={19} color={colors.cyan} />
                   <Text style={styles.link}>Listen</Text>
                 </Pressable>
@@ -417,7 +417,7 @@ export default function DetectScreen() {
               </View>
               {!!message && !busy && (
                 <Pressable accessibilityRole="button" accessibilityLabel="Listen to camera reply" style={styles.listen}
-                  onPress={() => feedback(message)}>
+                  onPress={() => feedback(message,true)}>
                   <Ionicons name="volume-high" size={19} color={colors.cyan} />
                   <Text style={styles.link}>Listen</Text>
                 </Pressable>

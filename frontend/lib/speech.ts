@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import * as Speech from "expo-speech";
 import { AccessibilityInfo, Platform } from "react-native";
 import { getState } from "./store";
@@ -6,6 +7,9 @@ import { language } from "./languages";
 type Options = {
   control?: boolean; rate?: number; onDone?: () => void; onError?: () => void; onStopped?: () => void;
   // Explicit read-aloud and playback controls can override muted chat.
+  // Only an explicit Listen, Read aloud or Speak action may bypass
+  // the browser preference. A forced alert still has to work visually.
+  intentional?: boolean;
   force?: boolean; private?: boolean; silent?: boolean;
 };
 type SpeechEvent = { text: string; playing: boolean; private: boolean; failed?: boolean; control?: boolean };
@@ -24,6 +28,32 @@ let current: Playback | null = null;
 let last = "";
 let pressed = "";
 let screenReader = false;
+
+// Keep the browser choice independent of account data so sign-in can be
+// completed silently, including after a refresh or an account switch.
+const feedbackKey = "navi-vica.spoken-feedback.v1";
+function initialFeedback() {
+  try { return Platform.OS !== "web" || localStorage.getItem(feedbackKey) !== "off"; }
+  catch { return true; }
+}
+let feedback = initialFeedback();
+const subscribers = new Set<() => void>();
+export const spokenFeedback = () => feedback;
+export function setSpokenFeedback(enabled:boolean) {
+  feedback = enabled;
+  if (!enabled) stop();
+  try { if (Platform.OS === "web") localStorage.setItem(feedbackKey,enabled?"on":"off"); }
+  catch { /* Still apply the choice in this session. */ }
+  subscribers.forEach(fn=>fn());
+}
+function subscribeFeedback(fn:()=>void) {
+  subscribers.add(fn);
+  return ()=>{subscribers.delete(fn);};
+}
+export function useSpokenFeedback() {
+  return useSyncExternalStore(subscribeFeedback,spokenFeedback,spokenFeedback);
+}
+
 export function mountScreenReader() {
   if (Platform.OS === "web") return;
   let mounted = true;
@@ -34,7 +64,7 @@ export function mountScreenReader() {
   return () => { mounted = false; sub.remove(); };
 }
 
-export const announceButtons = () => getState().profile.announceButtons !== false && !screenReader;
+export const announceButtons = () => feedback && getState().profile.announceButtons !== false && !screenReader;
 
 // Run actions immediately (camera permission, links and browser speech need
 // the original gesture). A synchronous reply shares one utterance with its
@@ -77,7 +107,7 @@ export function mountSpeechActivation() {
     gestures.forEach(name => document.removeEventListener(name, activate, true));
   }
   function activate(event: Event) {
-    if (!event.isTrusted || !synth || current || synth.speaking || synth.pending) return;
+    if (!feedback || !event.isTrusted || !synth || current || synth.speaking || synth.pending) return;
     if (event.type === "keydown" && !["Enter", " "].includes((event as KeyboardEvent).key)) return;
     try {
       if (synth.paused) synth.resume();
@@ -127,12 +157,13 @@ export function speak(text: string, options: Options = {}) {
   if (!line) { options.onDone?.(); return; }
   stop();
   if (!options.private) last = line;
-  const canPlay = !options.silent && (options.force || getState().profile.voiceReplies !== false || !!options.onDone)
+  const quiet = !feedback && !options.intentional;
+  const canPlay = !quiet && !options.silent && (options.force || getState().profile.voiceReplies !== false || !!options.onDone)
     && (Platform.OS !== "web" || !!globalThis.speechSynthesis);
   const item: Playback = { options };
   current = item;
   listeners.forEach(fn => fn({ text: line, playing: canPlay, control: options.control, private: !!options.private }));
-  if (!canPlay) { finish("onError"); return; }
+  if (!canPlay) { finish(quiet ? "onDone" : "onError"); return; }
   const rate = options.rate ?? getState().profile.voiceRate ?? 1;
   const synth = mobileWebSpeech();
   // Split at word boundaries so long replies also play on Android and Safari.

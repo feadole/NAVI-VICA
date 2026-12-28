@@ -39,8 +39,8 @@ export async function currentPosition(signal: AbortSignal): Promise<Sample> {
 let wakeId = 0;
 const warning = {
   poor: "GPS is too imprecise for a turn. Check your location.",
-  off: "You seem off the route. Check your position or say replan.",
-  uncertain: "I can’t tell which part of the route you’re on. Check your location or say replan.",
+  off: "You seem off the route. Check your position or choose Replan.",
+  uncertain: "I can’t tell which part of the route you’re on. Check your location or choose Replan.",
 };
 type Session = { active: boolean; message: string; progress?: Progress };
 
@@ -158,7 +158,7 @@ export function useWalkingGuide() {
       }
       if (!current()) watching.remove();
     }
-    const message = "Finding your position. Keep this screen open for spoken directions.";
+    const message = "Finding your position. Keep this screen open for directions.";
     setSession({ active: true, message });
     announce(message);
     watchdog();

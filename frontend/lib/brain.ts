@@ -89,7 +89,7 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (cancelCheckIn) return "There’s no active check-in.";
   if (/^(?:sos|help me(?: now)?|call(?: .+)?|ring .+|phone my .+|ambulance|emergency(?: .+)?|112|911|999|i fell|i need (?:some |urgent |immediate )?help(?: now| right now)?|i(?:'m|’m| am) in danger)$/.test(c)) {
     router.navigate("/sos");
-    return named(labels.tileSos, "I’m here. Emergency help is open. Say “call” and a saved name, or choose a number. Nobody has been contacted.");
+    return named(labels.tileSos, "I’m here. Emergency help is open. Show a help message, text a contact or choose a number to call. Nobody has been contacted.");
   }
   if (/^(?:hey|hello|hi)(?: there)?$|^good (?:morning|afternoon|evening)$|^(?:are you (?:still )?(?:there|listening|awake)|can you (?:still )?hear me|do you hear me|anyone there|talk to me)$/.test(c))
     return named(introduction(), "I’m here. How can I help?");
@@ -115,9 +115,9 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     return "Check-in set for " + minutes + (minutes === 1 ? " minute." : " minutes.")
       + " Keep VICA open. Say “I’m OK” to cancel. Nobody is contacted automatically.";
   }
-  if (/^(?:(?:start|use|enable|turn on) )?(?:communication|(?:live )?captions|quick speak|aac|speech to text|text to speech)$/.test(c)) {
+  if (/^(?:(?:start|use|enable|turn on) )?(?:communication|(?:live )?captions|quick speak|aac|speech to text|text to speech|show (?:a )?message|i (?:can.t|cannot) (?:hear|speak)|i am (?:deaf|hard of hearing))$/.test(c)) {
     router.navigate("/communication");
-    return "Communication. Choose Live captions to follow speech or Quick speak to say a phrase aloud.";
+    return "Communication. Follow speech with live captions, show a message in large text or choose a phrase to speak aloud.";
   }
   if (/^(?:safety|safety tools|(?:start |set up |try )?(?:a )?(?:safety )?check[ -]?ins?|scam check(?:er)?|message checker|check (?:this|a|my) (?:suspicious )?(?:text|message)(?: for scams?)?|is this a scam)$/.test(c)) {
     router.navigate("/safety");
@@ -259,7 +259,7 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (/\b(joke|make me laugh)\b/.test(c)) return choose(answers.joke);
   if (/how are you/.test(c)) return profile.language === "en" ? "I’m here and ready to listen. How’s your day going?" : choose(answers.howareyou);
   if (/\bthanks?\b/.test(c)) return profile.language === "en" ? "You’re welcome. What else can I help with?" : choose(answers.thanks);
-  if (/who are you|your name/.test(c)) return "I’m VICA, your voice assistant. You can speak, type or ask me to read something aloud.";
+  if (/who are you|your name/.test(c)) return "I’m VICA. You can type or speak to me. I can show live captions, read text, plan a route or help manage daily care.";
   if (/what.s my name|what is my name/.test(c)) return profile.name ? "You asked me to call you " + profile.name + "." : "Tell me your name by saying “my name is” and your first name.";
   const name = text.match(/^(?:my name is|(?:set|change) my name to)\s+([\p{L} ’'-]{1,40})[.!]?$/iu);
   if (name) {

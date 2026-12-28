@@ -56,6 +56,7 @@ export default function RootLayout() {
   const account = useSyncExternalStore(subscribeAuth, getAccount);
   const [loaded,setLoaded] = useState<typeof account>(null);
   const [failed,setFailed] = useState(false);
+  const [impact,setImpact] = useState("");
   const [retry,setRetry] = useState(0);
   const booted = !!account && account === loaded && initialized;
   const wide = useWideWeb() && booted;
@@ -107,7 +108,8 @@ export default function RootLayout() {
   }, [booted, fallEnabled, scope]);
 
   useEffect(() => {
-    if (booted && impacts) return watchImpacts();
+    setImpact("");
+    if (booted && impacts) return watchImpacts(setImpact);
   }, [booted, impacts, scope]);
 
   if ((Platform.OS !== "web" && !fontsLoaded && !fontError) || !initialized) {
@@ -127,6 +129,10 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       {wide && <WebNavigation/>}
       <View style={[styles.frame, !booted && {maxWidth:"100%"}, wide && styles.wide]}>
+        {!!impact && booted && <View style={{backgroundColor:colors.redFaint,padding:14,gap:10}}>
+          <Text accessibilityRole="alert" style={[type.bodyBold,{color:colors.rose}]}>{impact}</Text>
+          <PillButton label="Dismiss jolt alert" kind="soft" height={48} onPress={()=>setImpact("")}/>
+        </View>}
         {booted && saveError && <Text accessibilityRole="alert" style={[type.bodyBold,{padding:12,color:colors.rose}]}>
           Changes couldn’t be saved. Check your device storage before switching accounts.
         </Text>}

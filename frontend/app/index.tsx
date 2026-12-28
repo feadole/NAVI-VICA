@@ -7,13 +7,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable } from "../components/Pressable";
 import { accessCommand, initialAccess, type AccessState } from "../lib/accessCommands";
+import { feedbackRequest } from "../lib/voiceCommands";
 import { useAccessVoice } from "../lib/useAccessVoice";
 import { resumeVoiceAfterSignIn } from "../lib/conversation";
+import { SpokenFeedback } from "../components/SpokenFeedback";
 import { TalkPanel } from "../components/TalkPanel";
 import { WaveMark } from "../components/VoiceOrb";
 import { VoiceWave } from "../components/VoiceWave";
 import { colors, font, type } from "../theme";
-import { announceButtons, speak } from "../lib/speech";
+import { announceButtons, speak, setSpokenFeedback, useSpokenFeedback } from "../lib/speech";
 import {
   authConfigured, deviceSignIn, passkeyAvailable, passkeyEnrolled, passkeyError, passkeySignIn, legacyAvailable, legacyError, importLegacy, emailAuth, getAccount, getAuthNotice, socialAuth, socialProviders, subscribeAuth,
 } from "../lib/auth";
@@ -36,8 +38,8 @@ function deviceError(error: unknown) {
 
 const web = Platform.OS==="web";
 const protection = web ? "passkey" : "biometrics";
-const greeting = "I can help you sign in or create an account.";
-const instructions = "Tap Talk to VICA once and allow the microphone. Say hello, sign me in, or create an account. You can also type a message. Never say or send your password.";
+const greeting = "Type or speak to sign in or create an account. Live captions are available after sign-in.";
+const instructions = "Type a message or choose Talk to VICA and allow the microphone. Try hello, sign me in, or create an account. Never say or send your password.";
 
 function Brand({inverse=false}:{inverse?:boolean}){
   return <View style={styles.wordmark}><WaveMark size={30} color={inverse?"#B6D7FF":colors.cyan}/>
@@ -46,8 +48,9 @@ function Brand({inverse=false}:{inverse?:boolean}){
 
 export default function SignIn(){
   const {height,width,fontScale} = useWindowDimensions();
-  const wide = web && width>=920 && height>=580 && fontScale<=1.4;
+  const wide = web && width>=920 && height>=670 && fontScale<=1.4;
   const compact = height<735;
+  const spoken = useSpokenFeedback();
   const account = useSyncExternalStore(subscribeAuth,getAccount);
   const notice = useSyncExternalStore(subscribeAuth,getAuthNotice);
   const [capability,setCapability] = useState({available:false,enrolled:false});
@@ -128,6 +131,14 @@ export default function SignIn(){
   function handle(text:string){
     if(working.current || !assistant || !text.trim())return;
     setError("");setMessage("");
+    const preference=feedbackRequest(text);
+    if(preference){
+      if(preference==="text")voice.end();
+      setSpokenFeedback(preference==="on");
+      voice.say(preference==="text"?"Microphone and automatic speech off. Type your next message here.":
+        preference==="off"?"Automatic speech off. Replies appear here.":"Spoken feedback on.");
+      return;
+    }
     const turn=accessCommand(flow,text,{...capability,native:!web,google});
     setFlow(turn.next);
     const resume=voice.active.current;
@@ -160,7 +171,7 @@ export default function SignIn(){
   const formHelp=importing?"Verify your original web account on this browser. Your previous records will stay in place.":
     creating?"Choose a display name and a private password.":"Use the details for this profile.";
   function listenHelp(){
-    voice.say(assistant?(reply||instructions):formHelp+" The microphone is off while you enter your password.");
+    voice.say(assistant?(reply||instructions):formHelp+" The microphone is off while you enter your password.",true);
   }
   function field(key:"name"|"email",title:string,placeholder:string){
     return <View style={styles.group}>
@@ -186,12 +197,15 @@ export default function SignIn(){
       <View style={styles.sideContent}><Brand inverse/></View>
       <View>
         <View style={styles.sideContent}>
-          <Text style={styles.sideTitle}>Your voice.{"\n"}Your assistant.</Text>
-          <Text style={styles.sideCopy}>Ask VICA to read a letter, find a place or help you plan your day.</Text>
+          <Text style={styles.sideTitle}>Everyday support,{"\n"}your way.</Text>
+          <Text style={styles.sideCopy}>Follow a conversation with live captions, read a letter, find a route or manage your care.</Text>
         </View>
         <VoiceWave height={Math.min(190,height*.21)} active={voice.enabled}/>
       </View>
-      <View style={styles.sideContent}><Text style={styles.sideFoot}>NAVI-VICA  /  Adole Faith</Text></View>
+      <View style={styles.sideContent}>
+        <Text style={styles.sideFoot}>For Deaf and disabled people, older adults and anyone living with a health condition.</Text>
+        <Text style={styles.credit}>NAVI-VICA  /  Adole Faith</Text>
+      </View>
     </View>}
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS==="ios"?"padding":undefined}>
@@ -202,30 +216,28 @@ export default function SignIn(){
               disabled={busy} style={styles.linkButton} onPress={()=>showForm("assistant")}>
               <Ionicons name="arrow-back" size={21} color={colors.cyan}/><Text style={styles.link}>Back</Text>
             </Pressable> : wide ? <View/> : <Brand/>}
-            <Pressable accessibilityRole="button" accessibilityLabel="Listen to sign-in instructions" onPress={listenHelp}
-              spokenLabel={false} disabled={busy} style={styles.listen}>
-              <Ionicons name="volume-high-outline" color={colors.cyan} size={21}/><Text style={styles.link}>Listen</Text>
-            </Pressable>
+            <SpokenFeedback/>
           </View>
           <View style={{flexGrow:1,justifyContent:"center",paddingVertical:compact?19:30,gap:compact?14:20}}>
             <View style={{gap:9}}>
-              <Text style={[type.h1,{letterSpacing:-.75,fontSize:width<366?27:32}]} accessibilityRole="header">
+              <View style={{flexDirection:"row",gap:8,alignItems:"center",justifyContent:"space-between"}}>
+              <Text style={[type.h1,{flex:1,letterSpacing:-.75,fontSize:width<366?27:32}]} accessibilityRole="header">
                 {assistant?"Hello, I’m VICA.":actionTitle}
               </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Listen to sign-in instructions" onPress={listenHelp}
+                spokenLabel={false} disabled={busy} style={styles.listen}>
+                <Ionicons name="volume-high-outline" color={colors.cyan} size={23}/>
+              </Pressable>
+              </View>
               <Text style={styles.lead} accessibilityLiveRegion="polite">{reply || notice || (assistant?greeting:formHelp)}</Text>
             </View>
             {busy ? <View style={styles.loading}><ActivityIndicator color={colors.cyan} size="large"/>
               <Text style={type.body} accessibilityLiveRegion="polite">{verifying?"Waiting for your device…":creating?"Creating account…":"Signing in…"}</Text>
             </View> : assistant ? <>
               <View style={{gap:12}}>
-                <TalkPanel active={voice.enabled} small={compact}
-                  label={voice.enabled?"Stop listening":"Talk to VICA"}
-                  hint={voice.phase==="listening"?"Listening…":voice.phase==="connecting"?"Starting microphone…":voice.phase==="speaking"?"VICA is speaking":"Tap once, then speak"}
-                  onPress={()=>{if(voice.enabled){voice.end();voice.say("Microphone off. You can keep typing.");}
-                    else {setError("");setReply(step==="welcome"?"Say “hello”, “sign me in” or “create an account”.":reply);void voice.start();}}}/>
                 <View style={[styles.field,{paddingLeft:15,gap:7}]}>
                   <Ionicons name="chatbubble-outline" color={colors.muted} size={21}/>
-                  <TextInput style={styles.message} value={message} onChangeText={setMessage} placeholder="Type a message to VICA"
+                  <TextInput style={styles.message} value={message} onChangeText={setMessage} placeholder={width<365?"Message VICA":"Type a message to VICA"}
                     autoComplete="off" accessibilityLabel="Message VICA" placeholderTextColor={colors.faint} returnKeyType="send"
                     maxLength={275} onSubmitEditing={()=>handle(message)}/>
                   <Pressable spokenLabel={false} accessibilityRole="button" disabled={!message.trim()} accessibilityLabel="Send message"
@@ -233,6 +245,12 @@ export default function SignIn(){
                     <Ionicons name="arrow-up-circle" size={32} color={message.trim()?colors.cyan:colors.fieldBorder}/>
                   </Pressable>
                 </View>
+                <TalkPanel active={voice.enabled} small
+                  label={voice.enabled?"Stop listening":"Talk to VICA"}
+                  hint={voice.phase==="listening"?"Listening…":voice.phase==="connecting"?"Starting microphone…":voice.phase==="speaking"?"VICA is speaking":"Tap to start"}
+                  onPress={()=>{if(voice.enabled){voice.end();voice.say("Microphone off. You can keep typing.");}
+                    else {setError("");setReply(step==="welcome"?"Try “hello”, “sign me in” or “create an account”.":reply);void voice.start();}}}/>
+                {!spoken && <Text style={type.sub} accessibilityLiveRegion="polite">Automatic speech and spoken alerts are off. Choose the speaker for audio instructions.</Text>}
                 {!!voice.audioProblem && <Text style={type.sub}>{voice.audioProblem}</Text>}
                 {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
                 {checking && <View style={styles.confirm}>
@@ -306,7 +324,7 @@ export default function SignIn(){
               <Text style={styles.note}>{assistant?"Sign-in privacy":"Microphone off"}</Text>
               <Ionicons name={help?"chevron-up":"chevron-down"} color={colors.muted} size={16}/>
             </Pressable>
-            {help && <Text style={type.sub}>Voice starts only when you choose it. Your speech service may process audio online. Keep passwords out of voice and chat. Device profiles stay here. {web?"Return in the same browser at this address. Clearing site data removes access.":"Anyone enrolled in this device’s biometric settings can open its biometric profile."}</Text>}
+            {help && <Text style={type.sub}>You can use text without the microphone. The speech setting applies to this browser, including other profiles. Your speech service may process audio online. Keep passwords out of voice and chat. Device profiles stay here. {web?"Return in the same browser at this address. Clearing site data removes access.":"Anyone enrolled in this device’s biometric settings can open its biometric profile."}</Text>}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -316,18 +334,19 @@ export default function SignIn(){
 
 const styles=StyleSheet.create({
   screen:{flex:1,backgroundColor:colors.bg},
-  side:{width:"44%",backgroundColor:"#102E58",paddingVertical:48,justifyContent:"space-between"},
+  side:{width:"44%",backgroundColor:"#102E58",paddingVertical:35,justifyContent:"space-between"},
   sideContent:{paddingHorizontal:"11%",gap:15},
   sideTitle:{fontFamily:font.heading,fontSize:42,lineHeight:52,letterSpacing:-1.3,color:"white"},
   sideCopy:{fontFamily:font.body,fontSize:21,lineHeight:30,color:"#D6E6FA",marginBottom:30,maxWidth:420},
-  sideFoot:{fontFamily:font.body,fontSize:15,color:"#D0E0F5"},
+  sideFoot:{fontFamily:font.body,fontSize:17,lineHeight:24,maxWidth:395,color:"#E0EDFF"},
+  credit:{fontFamily:font.body,fontSize:15,color:"#BFD5F4"},
   loading:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:colors.bg,gap:14,padding:20},
   wrap:{flexGrow:1,width:"100%",maxWidth:550,alignSelf:"center"},
   top:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},
   wordmark:{flexDirection:"row",gap:8,alignItems:"center"},
   brand:{fontFamily:font.heading,fontSize:18,letterSpacing:1.15,color:colors.ink},
-  listen:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7,borderRadius:12,minHeight:45,backgroundColor:colors.terraFaintBg,paddingHorizontal:13},
-  lead:{fontFamily:font.body,color:colors.muted,fontSize:19,lineHeight:27},
+  listen:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7,borderRadius:12,minHeight:46,minWidth:46},
+  lead:{fontFamily:font.body,color:colors.muted,fontSize:18,lineHeight:25},
   group:{gap:6},
   field:{minHeight:57,flexDirection:"row",alignItems:"center",borderRadius:13,backgroundColor:colors.card,borderWidth:1,borderColor:colors.fieldBorder},
   input:{...type.body,flex:1,minWidth:0,paddingVertical:13,paddingHorizontal:14},

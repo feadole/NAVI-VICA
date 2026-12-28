@@ -57,7 +57,7 @@ export default function Account() {
       </Card>
       <Row title="Personalize VICA" subtitle="Change your name and first shortcut" onPress={()=>router.navigate("/setup")}
         icon={<Ionicons name="options-outline" size={23} color={colors.cyan}/>} right={chevron}/>
-      <Row title="Voice and accessibility" subtitle="Speech, language, button feedback and vibration" right={chevron}
+      <Row title="Accessibility settings" subtitle="Text size, captions, speech and vibration" right={chevron}
         icon={<Ionicons name="volume-high" size={23} color={colors.cyan}/>} onPress={()=>router.navigate("/settings")}/>
       <Text style={type.body}>Switching accounts signs you out and clears the current conversation. Each person verifies their own identity.</Text>
       {!!error && <Text style={[type.body,{color:colors.rose}]} accessibilityRole="alert">{error}</Text>}

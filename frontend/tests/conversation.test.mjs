@@ -66,6 +66,7 @@ function fixture(t) {
       setState:patch=>Object.assign(state, typeof patch === "function" ? patch(state) : patch),
     },
     "./speech": {
+      setSpokenFeedback:value=>{state.feedback=value;},
       announceButtons:()=>true, speechLanguage:()=>"en-US", lastSpoken:()=>spoken.at(-1), isSpeaking:()=>false,
       onSpeech(cb) { speechListener = cb; return ()=>{ speechListener = undefined; }; },
       speak(text, options = {}) {
@@ -279,4 +280,22 @@ test("spoken and typed check-ins use the same local timer and require a final ca
   await say("I’m OK");
   assert.equal(state.profile.checkInAt, undefined);
   assert.deepEqual(cloud, []);
+});
+
+test("speech output and text-only operation are distinct choices", async t => {
+  const {voice, state, cloud} = fixture(t);
+  voice.changeScreen("/home");
+  t.after(voice.mountConversation());
+  await voice.startVoice();
+  await voice.send("Turn off spoken feedback");
+  assert.equal(voice.useConversation().enabled,true);
+  assert.equal(state.feedback,false);
+  await voice.send("Use text only");
+  assert.equal(voice.useConversation().enabled,false);
+  assert.equal(state.feedback,false);
+  await voice.send("Turn on speech");
+  assert.equal(state.feedback,true);
+  assert.equal(voice.useConversation().enabled,false);
+  assert.equal(commands.feedbackRequest("Take a note speech off"),null);
+  assert.deepEqual(cloud,[]);
 });

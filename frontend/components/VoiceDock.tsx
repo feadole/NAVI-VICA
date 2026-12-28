@@ -8,6 +8,7 @@ import { colors, font } from "../theme";
 import { changeScreen, endVoice, pressMic, replay, useConversation } from "../lib/conversation";
 import { useWideWeb } from "./WebNavigation";
 import { language } from "../lib/languages";
+import { spokenFeedback } from "../lib/speech";
 
 export function VoiceDock() {
   const path = usePathname();
@@ -73,7 +74,7 @@ export function VoiceDock() {
           return (
             <Pressable key={url} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected}}
               onPress={() => {
-                if (path === url) { if (url === "/home") replay(); return; }
+                if (path === url) { if (url === "/home" && spokenFeedback()) replay(); return; }
                 if (url === "/home") router.dismissTo("/home");
                 else router.navigate(url);
               }} style={({pressed}) => [styles.tab,pressed && styles.dim]}>

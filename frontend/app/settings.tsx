@@ -9,7 +9,8 @@ import { canVibrate, cue } from "../lib/haptics";
 import { colors, font, space, type } from "../theme";
 import { Card, Row, SectionLabel, ScreenHeader, PillButton } from "../components/ui";
 import { captureProfile, getState, setState, subscribe, type Profile } from "../lib/store";
-import { speak } from "../lib/speech";
+import { speak, useSpokenFeedback } from "../lib/speech";
+import { SpokenFeedback } from "../components/SpokenFeedback";
 import { endVoice } from "../lib/conversation";
 import { languages } from "../lib/languages";
 import { OfflineChat } from "../components/OfflineChat";
@@ -32,6 +33,7 @@ function Choices<T extends string | number>({ items, value, select, title }: {
 }
 
 export default function SettingsScreen() {
+  const spoken = useSpokenFeedback();
   const { profile, contacts } = useSyncExternalStore(subscribe, getState);
   const [removeId, setRemoveId] = useState("");
   const [picking, setPicking] = useState(false);
@@ -61,15 +63,21 @@ export default function SettingsScreen() {
         <Row title={profile.name || "Personalize Home"} subtitle="Edit name and favorite tool"
           onPress={() => router.push("/setup")} right={next}
           icon={<Ionicons name="person" size={22} color={colors.terraDeep} />} />
+        <Card style={styles.section}>
+          <View style={styles.controlRow}><Text style={[type.bodyBold,{flex:1}]}>Spoken feedback</Text><SpokenFeedback/></View>
+          <Text style={type.body}>Speech off silences automatic replies, button names and spoken alerts. You can still choose Listen, Speak or Read aloud. This choice applies to every profile in this browser.</Text>
+        </Card>
+        <Row title="Live captions and messages" subtitle="Follow speech or show someone a message in large text"
+          onPress={()=>router.navigate("/communication")} right={next}/>
         <Row title="Account" subtitle="Switch accounts or sign out" right={next} onPress={() => router.navigate("/account")} />
         <Card style={styles.section}>
           <SectionLabel>Button feedback</SectionLabel>
           <View style={styles.controlRow}>
             <Text style={[type.bodyBold,{flex:1}]}>Announce buttons</Text>
-            <Switch accessibilityLabel="Announce buttons" value={profile.announceButtons !== false}
+            <Switch accessibilityLabel="Announce buttons" disabled={!spoken} value={spoken && profile.announceButtons !== false}
               onValueChange={announceButtons=>{change({announceButtons}); if (announceButtons) speak("Announce buttons on.", {private:true,force:true});}} />
           </View>
-          <Text style={type.sub}>VICA reads controls as you press them. Native screen readers handle their own button feedback.</Text>
+          <Text style={type.sub}>When speech is on, VICA can read controls as you press them. Native screen readers handle their own button feedback.</Text>
           <View style={styles.controlRow}>
             <Text style={[type.bodyBold,{flex:1}]}>Vibration</Text>
             <Switch accessibilityLabel="Vibration" disabled={!canVibrate()} value={canVibrate() && profile.hapticFeedback !== false}
@@ -78,7 +86,7 @@ export default function SettingsScreen() {
           {canVibrate() ? <PillButton label="Test vibration" kind="soft" onPress={()=>{
             const message = cue("warning",true) ? "Did you feel the warning pattern?" : "This device declined vibration.";
             setTest(message); speak(message,{force:true,private:true});
-          }}/> : <Text style={type.sub}>This browser does not support vibration. VICA can still speak alerts.</Text>}
+          }}/> : <Text style={type.sub}>Vibration is unavailable in this browser. Check the screen for alerts.</Text>}
           {!!test && <Text style={type.sub}>{test}</Text>}
           <View style={styles.controlRow}>
             <Text style={[type.bodyBold,{flex:1}]}>Strong jolt alerts</Text>
@@ -93,7 +101,7 @@ export default function SettingsScreen() {
           <Text style={type.sub}>Your speech service may process audio online. Document text stays out of the chat. Open Account to enter sign-in details privately.</Text>
           <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
             <Text style={[type.bodyBold,{flex:1}]}>Read typed replies aloud</Text>
-            <Switch accessibilityLabel="Read typed replies aloud" value={profile.voiceReplies !== false} onValueChange={voiceReplies=>change({voiceReplies})}/>
+            <Switch accessibilityLabel="Read typed replies aloud" disabled={!spoken} value={spoken && profile.voiceReplies !== false} onValueChange={voiceReplies=>change({voiceReplies})}/>
           </View>
           {Platform.OS !== "web" && <>
             <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
@@ -111,7 +119,7 @@ export default function SettingsScreen() {
           </>}
         </Card>
         <Card style={styles.section}>
-          <SectionLabel>Home text size</SectionLabel>
+          <SectionLabel>Home and reader text size</SectionLabel>
           <Choices<number> title="Text size" value={profile.textScale}
             items={[["Normal", 1], ["Large", 1.15], ["XL", 1.3]]}
             select={textScale => change({ textScale })} />
@@ -132,7 +140,7 @@ export default function SettingsScreen() {
           <Text style={type.sub}>Recognition and speech depend on installed voices. The home shortcuts and common commands use your selected language. Some tools and replies are in English.</Text>
           <PillButton kind="soft" height={52} label="Hear a sample"
             icon={<Ionicons name="volume-high" size={20} color={colors.cyan} />}
-            onPress={() => speak(languages[profile.language]?.labels.yes[0] || "Hello, I’m VICA.",{force:true})} />
+            onPress={() => speak(languages[profile.language]?.labels.yes[0] || "Hello, I’m VICA.",{intentional:true,force:true})} />
         </Card>
         <OfflineChat />
         <Card style={styles.section}>

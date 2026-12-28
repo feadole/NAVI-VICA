@@ -14,6 +14,7 @@ import { canScan } from "../lib/ocr";
 import { registerReader } from "../lib/reading";
 import { useReadingScan } from "../lib/readingScan";
 import { useReadingPlayback } from "../lib/readingPlayback";
+import { useSpokenFeedback } from "../lib/speech";
 import { getState } from "../lib/store";
 
 type ButtonProps = {
@@ -39,6 +40,7 @@ const processing = {
 };
 
 export default function ReadScreen() {
+  const spoken = useSpokenFeedback();
   const focused = useIsFocused();
   const scroll = useRef<ScrollView>(null);
   const [reader, setReader] = useState(false);
@@ -121,7 +123,7 @@ export default function ReadScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <ScreenHeader title="Read aloud" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <ScreenHeader title="Read text" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
       <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
         {!!audio.message && <Text accessibilityRole="alert" style={[type.body, { color: colors.rose }]}>{audio.message}</Text>}
@@ -135,7 +137,7 @@ export default function ReadScreen() {
             </View>}
             {scan.phase === "camera" ? <>
               <Text style={[type.bodyBold, styles.center]}>Fit the whole page inside the frame and hold still.</Text>
-              <Button label="Scan and read" primary icon="scan" onPress={scan.capture} />
+              <Button label={spoken?"Scan and read":"Scan text"} primary icon="scan" onPress={scan.capture} />
             </> : (
               <Card style={styles.progress}>
                 <ActivityIndicator color={colors.terraDeep} size="large" />
@@ -147,20 +149,20 @@ export default function ReadScreen() {
         ) : reader && parts.length ? (
           <>
             <Card style={styles.panel}>
-              <SectionLabel>{(finished ? "Finished" : playing ? "Reading" : "Paused") + " · " + (index + 1) + " of " + parts.length}</SectionLabel>
+              <SectionLabel>{(finished ? "Finished" : playing ? "Reading" : spoken ? "Paused" : "Text") + " · " + (index + 1) + " of " + parts.length}</SectionLabel>
               <View style={styles.track}><View style={[styles.fill, { width: `${(index + 1) * 100 / parts.length}%` }]} /></View>
               <Text selectable style={[styles.passage, { fontSize, lineHeight: Math.round(fontSize * 1.4) }]}>{parts[index]}</Text>
               <View style={styles.row}>
                 <Button compact label="Previous part" icon="play-skip-back" disabled={index === 0}
-                  onPress={() => audio.play(index - 1)} />
-                <Button primary label={playing ? "Pause" : finished ? "Replay" : "Resume"}
+                  onPress={() => spoken || playing ? audio.play(index - 1) : audio.show(index - 1)} />
+                <Button primary label={playing ? "Pause" : finished ? "Replay" : spoken ? "Resume" : "Read aloud"}
                   icon={playing ? "pause" : finished ? "refresh" : "play"}
                   onPress={() => playing ? audio.pause() : audio.play(finished ? 0 : index)} />
                 <Button compact label="Next part" icon="play-skip-forward" disabled={index === parts.length - 1}
-                  onPress={() => audio.play(index + 1)} />
+                  onPress={() => spoken || playing ? audio.play(index + 1) : audio.show(index + 1)} />
               </View>
               {speedControl}
-              <Text style={[type.sub, styles.center]}>Try “next part”, “repeat” or “read slower”.</Text>
+              <Text style={[type.sub, styles.center]}>Use the arrows to change parts or choose the full text below.</Text>
             </Card>
             <Button label="View or edit full text" icon="document-text-outline"
               onPress={() => { audio.pause(); setReader(false); top(); }} />
@@ -174,7 +176,7 @@ export default function ReadScreen() {
                 <View style={styles.chip}><Ionicons name="scan-outline" size={28} color={colors.terraDeep} /></View>
                 <View style={styles.flex}>
                   <Text style={type.h3}>Scan a page</Text>
-                  <Text style={type.sub}>Say “Read this” with voice on</Text>
+                  <Text style={type.sub}>Choose a photo, use the camera or say “Read this”.</Text>
                 </View>
               </View>
               {sources}
@@ -191,7 +193,8 @@ export default function ReadScreen() {
                 placeholder="Type or paste text here…" placeholderTextColor={colors.muted}
                 textAlignVertical="top" style={styles.field} />
               {speedControl}
-              <Button primary label="Read aloud" disabled={!parts.length} icon="volume-high" onPress={() => audio.play(0)} />
+              <Button primary={!spoken} label="View large text" disabled={!parts.length} icon="text-outline" onPress={() => audio.show(0)} />
+              <Button primary={spoken} label="Read aloud" disabled={!parts.length} icon="volume-high" onPress={() => audio.play(0)} />
             </Card>
           </>
         )}

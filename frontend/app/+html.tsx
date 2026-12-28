@@ -13,7 +13,7 @@ export default function Root({ children }: PropsWithChildren) {
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
         <meta name="theme-color" content="#F4F7FC" />
-        <meta name="description" content="Talk to VICA, listen to a page or follow walking directions." />
+        <meta name="description" content="Use text, speech or live captions for communication, reading, directions and daily care." />
         {/*
           Disable body scrolling on web to make ScrollView components work correctly.
           If you want to enable scrolling, remove `ScrollViewStyleReset` and

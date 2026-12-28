@@ -48,3 +48,13 @@ test("message review never reads back an untrusted request or declares it safe",
   assert.match(checkMessage("How was your day?"),/could still be a scam/);
   assert.match(checkMessage(" "),/Paste a message/);
 });
+
+test("sign-in explains silent communication without requesting credentials or recording a disability as a name",()=>{
+  for (const word of ["I am deaf","I can’t hear","live captions","show a message","hard of hearing"]) {
+    const turn=step(word,step("Create my account").next);
+    assert.equal(turn.next.name,"");
+    assert.equal(turn.next.step,"name");
+    assert.match(turn.reply,/type here without a microphone/);
+    assert.equal(turn.action,undefined);
+  }
+});

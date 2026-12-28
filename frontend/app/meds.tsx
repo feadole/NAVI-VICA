@@ -132,7 +132,7 @@ export default function MedsScreen() {
   const handler = useRef<Parameters<typeof registerMedicine>[0] | null>(null);
   handler.current = {
     prefill(draft) {
-      if (busy) return speak("Please wait for the last change to finish.");
+      if (busy) return report("Please wait for the last change to finish.");
       setName(draft.name);
       setHour(pad(draft.hour));
       setMinute(pad(draft.minute));
@@ -144,9 +144,9 @@ export default function MedsScreen() {
     },
     command(action) {
       if (!dictated) return false;
-      if (busy) speak("Please wait for the last change to finish.");
+      if (busy) report("Please wait for the last change to finish.");
       else if (action === "cancel") cancelDraft();
-      else if (!status) speak("Checking notifications. Please say save reminder again in a moment.");
+      else if (!status) validationError("Checking notifications. Try saving again in a moment.");
       else addMedicine();
       return true;
     },
@@ -200,7 +200,7 @@ export default function MedsScreen() {
 
         {message ? <Text accessibilityLiveRegion="polite" style={type.bodyBold}>{message}</Text> : null}
         {status?.access === "unsupported" && (
-          <Text style={type.body}>Alerts require the iOS or Android app.</Text>
+          <Text style={type.body}>This browser saves your list without alerts. Set a separate reminder on your device if you need one.</Text>
         )}
         {status?.access === "denied" && (
           <Card style={styles.panel}>
@@ -240,7 +240,7 @@ export default function MedsScreen() {
                   {med.takenToday && med.lastTaken ? (
                     <View style={styles.taken}>
                       <Ionicons name="checkmark-circle" size={22} color={colors.green} />
-                      <Text style={styles.checked}>Taken at {pad(new Date(med.lastTaken).getHours())}:{pad(new Date(med.lastTaken).getMinutes())}</Text>
+                      <Text style={styles.checked} accessibilityLiveRegion="polite">Taken at {pad(new Date(med.lastTaken).getHours())}:{pad(new Date(med.lastTaken).getMinutes())}</Text>
                     </View>
                   ) : (
                     <Action label="Mark taken" hint={"Mark " + med.name + " at " + time(med) + " taken"}
@@ -262,7 +262,7 @@ export default function MedsScreen() {
         <Card style={styles.panel}>
           <SectionLabel>{dictated ? "Review your reminder" : "Add a medicine"}</SectionLabel>
           {dictated && <Text accessibilityLiveRegion="polite" style={type.body}>
-            Check the name and daily time. Say “save reminder” or “cancel reminder”.
+            Check the name and daily time, then save or cancel below. You can also say “save reminder” or “cancel reminder”.
           </Text>}
           <TextInput value={name} onChangeText={setName} placeholder="Medicine name"
             placeholderTextColor={colors.faint} accessibilityLabel="Medicine name"

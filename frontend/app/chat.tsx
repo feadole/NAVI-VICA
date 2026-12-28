@@ -9,13 +9,14 @@ import { WaveMark } from "../components/VoiceOrb";
 import { colors, font, space, type } from "../theme";
 import { useConversation, clearThread, editDraft, send, replay } from "../lib/conversation";
 import { getState, setState, subscribe } from "../lib/store";
-import { stop } from "../lib/speech";
+import { stop, useSpokenFeedback, setSpokenFeedback } from "../lib/speech";
 import { queueReading } from "../lib/reading";
 
 export default function Chat() {
   const {thread,busy,draft} = useConversation();
   const {profile} = useSyncExternalStore(subscribe,getState);
-  const replies = profile.voiceReplies !== false;
+  const spoken = useSpokenFeedback();
+  const replies = spoken && profile.voiceReplies !== false;
   const [clear,setClear] = useState(false);
   const scroll = useRef<ScrollView>(null);
   const disabled = !draft.trim() || busy;
@@ -23,8 +24,8 @@ export default function Chat() {
     <SafeAreaView style={{flex:1}} edges={["top"]}>
       <ScreenHeader title="Chat with VICA" onBack={()=>router.canGoBack()?router.back():router.replace("/home")}
         right={<View style={{flexDirection:"row"}}>
-          <Pressable accessibilityRole="button" accessibilityLabel={replies?"Mute typed replies":"Read typed replies aloud"}
-            onPress={()=>{if(replies) stop(); setState({profile:{...profile,voiceReplies:!replies}});}} style={styles.control}>
+          <Pressable accessibilityRole="button" accessibilityLabel={!spoken?"Turn on spoken feedback and read typed replies aloud":replies?"Mute typed replies":"Read typed replies aloud"}
+            onPress={()=>{if(!spoken) setSpokenFeedback(true); if(replies) stop(); setState({profile:{...profile,voiceReplies:!replies}});}} style={styles.control}>
             <Ionicons name={replies?"volume-high":"volume-mute"} color={colors.cyan} size={23}/>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Clear chat" style={styles.control} onPress={()=>setClear(!clear)}>
@@ -39,7 +40,7 @@ export default function Chat() {
       <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
         <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled"
           onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})}>
-          <Text style={[type.sub,{textAlign:"center"}]}>Speech and text share this conversation.</Text>
+          <Text style={[type.sub,{textAlign:"center"}]}>{spoken?"Type or speak to VICA.":"Automatic speech is off. Replies appear here."}</Text>
           {thread.map((m,i)=>m.from==="me" ? <View key={m.id} style={styles.mine}>
             <Text selectable style={[type.body,{color:colors.white}]}>{m.text}</Text>
           </View> : <View key={m.id} style={styles.reply}>

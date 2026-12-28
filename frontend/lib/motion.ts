@@ -15,7 +15,7 @@ export async function allowMotion(): Promise<boolean> {
   } catch { return false; }
 }
 
-export function watchImpacts() {
+export function watchImpacts(onImpact?: (message:string)=>void) {
   let detach: (() => void) | undefined;
   function refresh() {
     detach?.();
@@ -25,7 +25,9 @@ export function watchImpacts() {
     function sample(x: number, y: number, z: number) {
       if (!detach || !check(x, y, z, Date.now())) return;
       cue("impact");
-      if (!isSpeaking()) speak("Strong jolt detected. Pause and check your surroundings.", {force:true,private:true});
+      const message="Strong jolt detected. Pause and check your surroundings.";
+      onImpact?.(message);
+      if (!isSpeaking()) speak(message, {force:true,private:true});
     }
     if (Platform.OS === "web") {
       // DeviceMotion uses m/s². Expo's browser accelerometer emulates axes

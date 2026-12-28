@@ -12,7 +12,7 @@ export function language() {
 
 // Keep the greeting specific to what the phone can do without a cloud account.
 const introductions:Record<string,string> = {
-  en:"I’m VICA, your care companion. I can read to you, guide you, or just talk. What’s on your mind?",
+  en:"I’m VICA. Type or speak to me. I can show captions, help you read, plan a route or organize your care.",
   ru:"Я ВИКА, ваш помощник. Я могу прочитать текст, помочь с маршрутом или просто поговорить. Чем помочь?",
   tr:"Ben VICA. Size bir metin okuyabilir, yol tarifi verebilir veya sohbet edebilirim. Nasıl yardımcı olayım?",
   ar:"أنا فيكا. يمكنني قراءة النص لك أو مساعدتك في العثور على الطريق أو التحدث معك. كيف أساعدك؟",
