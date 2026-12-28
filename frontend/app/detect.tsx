@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View,
+  ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
@@ -8,25 +8,36 @@ import { useIsFocused } from "@react-navigation/native";
 import { Camera, CameraView } from "expo-camera";
 import { deleteAsync } from "expo-file-system/legacy";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, font, radius, space, type } from "../theme";
-import { Card, IconChip, PillButton, ScreenHeader } from "../components/ui";
+import { colors, font, radius, type } from "../theme";
+import { Card, PillButton } from "../components/ui";
+import { SceneIllustration } from "../components/SceneIllustration";
+import WebLens, { type Lens } from "../components/WebLens";
 import { analyzeScene, backendConfigured } from "../lib/api";
-import { speak } from "../lib/speech";
+import { speak, stop, isSpeaking } from "../lib/speech";
+import { detectLocal } from "../lib/scene";
+import { queuePhoto, queueScan } from "../lib/reading";
 import { getState, setState } from "../lib/store";
 import { registerCamera, careProfiles, describeObjects, isCareProfile, type CareProfile, type CameraCommand } from "../lib/cameraVoice";
 
 const web = Platform.OS === "web";
-const canDescribe = !web && backendConfigured();
+const canSend = !web && backendConfigured();
 const unavailable = "Camera unavailable. Close other camera apps, check permissions and try again.";
-const readyHint = "Camera ready. Say zoom in, zoom out, or stop camera. Say read this to scan text.";
-const descriptionHint = canDescribe
-  ? "A description sends one photo and your care priority to the analysis server. Tap Send photo to describe if you agree. For printed text, say read this."
-  : "Photo descriptions need the mobile app and a connected analysis server. To scan printed text, say read this.";
+const nativeHint = canSend
+  ? "To describe this scene, review the photo sharing notice and tap Send photo to describe."
+  : "For object descriptions, open the web preview. You can still zoom or say read this.";
+const cameraHint = web ? "Say “Describe again” or “Read this”." : "Say “Zoom in” or “Read this”.";
 
 export default function DetectScreen() {
   const focused = useIsFocused();
+  const { width, height } = useWindowDimensions();
   const camera = useRef<CameraView>(null);
+  const lens = useRef<Lens>(null);
   const session = useRef(0);
+  const work = useRef<AbortController | null>(null);
+  const first = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const quiet = useRef(false);
+  const last = useRef("");
+  const narrating = useRef(false);
   const [phase, setPhase] = useState<"off" | "asking" | "starting" | "live">("off");
   const [settings, setSettings] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -35,22 +46,48 @@ export default function DetectScreen() {
     const saved = getState().profile.careProfile;
     return isCareProfile(saved) ? saved : "vision";
   });
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [message, setMessage] = useState("");
+  const [continuous, setContinuous] = useState(false);
+  const [audioFailed, setAudioFailed] = useState(false);
+  const busy = !!progress;
   const live = phase === "live";
   const running = live || phase === "starting";
   const cameraId = session.current;
   const command = useRef<(action: CameraCommand) => void>(() => {});
+  const nextScan = useRef<(automatic: boolean) => void>(() => {});
+  const scale = 1 + level * .3;
+  const cameraHeight = Math.max(152, Math.min(415, width * .96, height - 447));
 
+  const cancel = useCallback(() => {
+    clearTimeout(first.current);
+    work.current?.abort();
+    work.current = null;
+    setProgress("");
+  }, []);
+  const feedback = useCallback((text: string) => {
+    setMessage(text);
+    setAudioFailed(false);
+    const done = () => { narrating.current = false; };
+    speak(text, {
+      force: true, private: true, onDone: done, onStopped: done,
+      onError: () => { done(); setAudioFailed(true); },
+    });
+    narrating.current = isSpeaking();
+  }, []);
   const close = useCallback((error = "") => {
     session.current++;
+    cancel();
+    if (narrating.current) stop();
+    last.current = "";
+    setContinuous(false);
     setPhase("off");
     setTorch(false);
     setLevel(0);
-    setBusy(false);
-    setMessage(error);
-    if (error) speak(error, { force: true });
-  }, []);
+    setMessage("");
+    setAudioFailed(false);
+    if (error) feedback(error);
+  }, [cancel, feedback]);
 
   useFocusEffect(useCallback(() => {
     setSettings(false);
@@ -65,62 +102,157 @@ export default function DetectScreen() {
     if (phase !== "starting") return;
     const id = setTimeout(() => {
       if (cameraId === session.current) close(unavailable);
-    }, 12000);
+    }, web ? 45000 : 12000);
     return () => clearTimeout(id);
   }, [phase, close, cameraId]);
+
+  useEffect(() => {
+    if (!live || !continuous || busy) return;
+    const timer = setInterval(() => {
+      if (!isSpeaking()) nextScan.current(true);
+    }, 6500);
+    return () => clearInterval(timer);
+  }, [live, continuous, busy]);
 
   async function start() {
     if (AppState.currentState !== "active") return;
     const id = ++session.current;
-    setPhase("asking");
+    quiet.current = false;
     setMessage("");
     setSettings(false);
+    if (web) { setPhase("starting"); return; }
+    setPhase("asking");
     try {
       const permission = await Camera.requestCameraPermissionsAsync();
       if (id !== session.current) return;
       if (!permission.granted) {
-        setSettings(!web && !permission.canAskAgain);
-        close(web
-          ? "Allow camera access in your browser’s site settings, or open the mobile app on your phone."
-          : "Allow camera access for NAVI-VICA in your phone settings, then try again.");
+        setSettings(!permission.canAskAgain);
+        close("Allow camera access for NAVI-VICA in your phone settings, then try again.");
         return;
       }
       setPhase("starting");
     } catch { if (id === session.current) close(unavailable); }
   }
 
-  function feedback(text: string) {
-    setMessage(text);
-    speak(text, { force: true });
+  function ready() {
+    if (cameraId !== session.current || phase !== "starting") return;
+    setPhase("live");
+    if (quiet.current) return;
+    if (!web) { feedback("Camera ready. " + cameraHint + " " + nativeHint); return; }
+    feedback("Hold still. I’ll describe this view.");
+    first.current = setTimeout(() => {
+      if (cameraId === session.current) nextScan.current(false);
+    }, 1100);
   }
 
+  async function frame() {
+    if (web && lens.current) return lens.current.frame();
+    const photo = await camera.current?.takePictureAsync({ base64: true, quality: .92 });
+    if (photo?.uri) void deleteAsync(photo.uri, { idempotent: true }).catch(() => {});
+    if (!photo?.base64) throw new Error("No camera image. Try again.");
+    return "data:image/jpeg;base64," + photo.base64;
+  }
+
+  async function read() {
+    if (!live) {
+      close();
+      queueScan();
+      router.navigate("/read");
+      return;
+    }
+    cancel();
+    setContinuous(false);
+    const token = work.current = new AbortController();
+    setProgress("Capturing text…");
+    try {
+      const image = await frame();
+      if (token.signal.aborted) return;
+      if (!queuePhoto(image)) throw new Error();
+      close();
+      router.navigate("/read");
+    } catch {
+      if (token.signal.aborted) return;
+      cancel();
+      feedback("I couldn’t capture this view. Hold still and tap Read text again.");
+    }
+  }
+
+  async function describe(automatic = false) {
+    if (!live || work.current || (!web && !canSend)) return;
+    clearTimeout(first.current);
+    const token = work.current = new AbortController();
+    const progressForScan = (text: string) => { if (!token.signal.aborted) setProgress(text); };
+    progressForScan("Looking for objects…");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const image = await frame();
+      if (token.signal.aborted) return;
+      const scene = web
+        ? { detections: await detectLocal(image, token.signal, progressForScan) }
+        : await Promise.race([
+          analyzeScene(image.slice(image.indexOf(",") + 1), profile, .5),
+          new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 20000); }),
+        ]);
+      if (token.signal.aborted) return;
+      const text = describeObjects(scene, profile);
+      if (!automatic || text !== last.current) {
+        last.current = text;
+        feedback(text);
+      } else setMessage(text);
+    } catch (e) {
+      if (token.signal.aborted) return;
+      setContinuous(false);
+      feedback(web && e instanceof Error ? e.message : "I couldn’t describe this photo. Try again.");
+    } finally {
+      clearTimeout(timer);
+      if (work.current === token) { work.current = null; setProgress(""); }
+    }
+  }
+  nextScan.current = (automatic: boolean) => { void describe(automatic); };
+
   command.current = action => {
-    if (isCareProfile(action)) {
-      if (busy) return feedback("Please wait for the current photo, then choose a priority.");
+    if (action === "quiet") {
+      quiet.current = true;
+      cancel();
+      setContinuous(false);
+    } else if (isCareProfile(action)) {
+      if (busy) return feedback("Please wait for this photo before changing priority.");
       setProfile(action);
+      last.current = "";
       setState(s => ({ profile: { ...s.profile, careProfile: action } }));
-      const selected = careProfiles[action];
-      const hint = canDescribe ? selected.detail : "Saved for photo descriptions on a connected mobile app.";
-      const line = selected.name + " priority. " + hint;
-      setMessage(line);
-      speak(line, { private: true, force: true });
+      feedback(careProfiles[action].name + " priority. " + careProfiles[action].detail);
     } else if (action === "profiles") {
       feedback("Say mobility mode, vision mode, cognitive mode, or health mode.");
     } else if (action === "stop") {
       close();
       setSettings(false);
       feedback("Camera off.");
-    } else if (action === "describe") {
-      feedback((canDescribe && !live ? "Say start camera first. " : "") + descriptionHint);
-    } else if (action === "start") {
+    } else if (action === "read") {
+      void read();
+    } else if (action === "repeat") {
+      feedback(last.current || message || cameraHint);
+    } else if (action === "pause") {
+      setContinuous(false);
+      cancel();
+      feedback("Descriptions paused.");
+    } else if (action === "auto" && web) {
+      setContinuous(true);
       if (phase === "off") void start();
-      else feedback(live ? readyHint : "Starting the camera.");
+      else feedback("I’ll describe changes every few seconds.");
+    } else if (action === "start" || action === "describe" || action === "auto") {
+      if (phase === "off") void start();
+      else if (!live) feedback("Starting the camera.");
+      else if (!web) feedback(nativeHint);
+      else if (busy) feedback(progress);
+      else void describe();
     } else if (!live) {
       feedback(phase === "off" ? "Say start camera first." : "The camera is starting.");
     } else if (action === "in" || action === "out" || action === "reset") {
       const zoom = action === "reset" ? 0 : Math.min(10, Math.max(0, level + (action === "in" ? 1 : -1)));
+      if (web) cancel();
       setLevel(zoom);
-      feedback("Zoom level " + zoom + " of 10.");
+      last.current = "";
+      feedback(web ? "Zoom " + (1 + zoom * .3).toFixed(1) + " times." : "Zoom level " + zoom + " of 10.");
     } else if (web) {
       feedback("The flashlight needs the mobile app and a supported phone.");
     } else {
@@ -130,56 +262,38 @@ export default function DetectScreen() {
     }
   };
 
-  async function describe() {
-    if (!live || !camera.current || !canDescribe || busy) return;
-    const id = session.current;
-    setBusy(true);
-    setMessage("");
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const photo = await camera.current.takePictureAsync({ base64: true, quality: 0.5 });
-      if (photo?.uri) void deleteAsync(photo.uri, { idempotent: true }).catch(() => {});
-      if (id !== session.current) return;
-      if (!photo?.base64) throw new Error("Missing image");
-      const scene = await Promise.race([
-        analyzeScene(photo.base64, profile, 0.5),
-        new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 20000); }),
-      ]);
-      if (id !== session.current) return;
-      const text = describeObjects(scene, profile);
-      setMessage(text);
-      speak(text, { private: true, force: true });
-    } catch {
-      if (id !== session.current) return;
-      const error = "Couldn’t describe this photo. Try again in better light.";
-      setMessage(error);
-      speak(error);
-    } finally {
-      clearTimeout(timer);
-      if (id === session.current) setBusy(false);
-    }
-  }
-
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <ScreenHeader title="Look around" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <View style={styles.header}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.back}
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/home")}>
+          <Ionicons name="arrow-back" size={24} color={colors.cyan} />
+        </Pressable>
+        <Text accessibilityRole="header" style={[type.h3, {flex:1, fontSize: width < 370 ? 19 : 23}]}>Look around</Text>
+        {phase !== "off" && (
+          <Pressable accessibilityRole="button" onPress={() => command.current("stop")} style={styles.stop}>
+            <Ionicons name="stop" size={16} color={colors.rose} />
+            <Text style={styles.stopLabel}>Stop camera</Text>
+          </Pressable>
+        )}
+      </View>
       <ScrollView contentContainerStyle={styles.content}>
         {running && focused ? (
-          <View style={styles.preview}>
-            <CameraView
-              ref={camera} facing="back" autofocus="on" enableTorch={!web && torch}
-              zoom={web ? 0 : level / 10}
-              style={[StyleSheet.absoluteFill, web && { transform: [{ scale: 1 + level * 0.3 }] }]}
-              onCameraReady={() => {
-                if (cameraId !== session.current || phase !== "starting") return;
-                setPhase("live");
-                feedback(readyHint);
-              }}
-              onMountError={() => { if (cameraId === session.current) close(unavailable); }}
-            />
-            {live ? (
+          <View style={[styles.preview, {height:cameraHeight}]}>
+            {web ? (
+              <WebLens ref={lens} zoom={scale} onReady={ready}
+                onError={text => { if (cameraId === session.current) close(text); }} />
+            ) : (
+              <CameraView ref={camera} facing="back" autofocus="on" enableTorch={torch}
+                zoom={level / 10} style={StyleSheet.absoluteFill}
+                onCameraReady={ready} onMountError={() => { if (cameraId === session.current) close(unavailable); }} />
+            )}
+            {live ? <>
               <View style={styles.overlay}>
-                <Text style={styles.badge}>Live</Text>
+                <View style={styles.badge}>
+                  <View style={styles.dot} />
+                  <Text style={styles.badgeLabel}>Live</Text>
+                </View>
                 {!web && (
                   <Pressable accessibilityRole="switch" accessibilityLabel="Flashlight"
                     accessibilityState={{ checked: torch }} onPress={() => command.current("toggle")}
@@ -188,54 +302,119 @@ export default function DetectScreen() {
                   </Pressable>
                 )}
               </View>
-            ) : <ActivityIndicator size="large" color={colors.white} style={styles.spinner} />}
+              <View style={styles.zoom}>
+                {([-1, 1] as const).map(step => {
+                  const disabled = level + step < 0 || level + step > 10;
+                  return (
+                    <React.Fragment key={step}>
+                      {step === 1 && (
+                        <Pressable accessibilityRole="button" accessibilityLabel={`Zoom level ${level} of 10. Reset zoom`}
+                          style={styles.reset} onPress={() => command.current("reset")}>
+                          <Text style={type.bodyBold}>{web ? scale.toFixed(1) + "×" : level + "/10"}</Text>
+                        </Pressable>
+                      )}
+                      <Pressable accessibilityRole="button" accessibilityLabel={step === 1 ? "Zoom in" : "Zoom out"}
+                        accessibilityState={{ disabled }} disabled={disabled}
+                        onPress={() => command.current(step === 1 ? "in" : "out")}
+                        style={styles.control}>
+                        <Ionicons name={step === 1 ? "add" : "remove"} size={26} color={disabled ? colors.faint : colors.white} />
+                      </Pressable>
+                    </React.Fragment>
+                  );
+                })}
+              </View>
+            </> : (
+              <View style={styles.starting}>
+                <ActivityIndicator size="large" color={colors.cyan} />
+                <Text style={type.bodyBold}>Waiting for camera…</Text>
+              </View>
+            )}
           </View>
         ) : (
-          <View style={styles.intro}>
-            <IconChip size={76} bg={colors.greenSoft}>
-              <Ionicons name="scan-outline" size={40} color={colors.greenDeep} />
-            </IconChip>
-            <Text style={[type.h2, styles.light]}>Camera magnifier</Text>
-            <Text style={[type.body, styles.light]}>Say “Start camera”, then “Zoom in” or “Zoom out”. Live zoom keeps images on this device.</Text>
-            <Text style={[type.bodyBold, styles.link]}>Say “Read this” to scan text aloud.</Text>
-          </View>
-        )}
-        {live && (
-          <Card style={styles.zoom}>
-            {([-1, 1] as const).map(step => {
-              const disabled = level + step < 0 || level + step > 10;
-              return (
-                <React.Fragment key={step}>
-                  {step === 1 && (
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Zoom level ${level} of 10. Reset zoom`}
-                      style={styles.reset} onPress={() => command.current("reset")}>
-                      <Text style={type.bodyBold}>Zoom · {level}/10</Text>
-                      <Text style={styles.link}>Reset</Text>
-                    </Pressable>
-                  )}
-                  <Pressable accessibilityRole="button" accessibilityLabel={step === 1 ? "Zoom in" : "Zoom out"}
-                    accessibilityState={{ disabled }} disabled={disabled}
-                    onPress={() => command.current(step === 1 ? "in" : "out")}
-                    style={[styles.control, disabled && { backgroundColor: colors.terraSoft }]}>
-                    <Ionicons name={step === 1 ? "add" : "remove"} size={28} color={disabled ? colors.terraDeep : colors.white} />
-                  </Pressable>
-                </React.Fragment>
-              );
-            })}
+          <Card style={styles.intro}>
+            {message ? (
+              <View style={{alignSelf:"stretch", gap:4}}>
+                <Text style={type.label}>VICA</Text>
+                <Text accessibilityLiveRegion="polite" style={type.body}>{message}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Listen to camera reply" style={styles.listen}
+                  onPress={() => feedback(message)}>
+                  <Ionicons name="volume-high" size={19} color={colors.cyan} />
+                  <Text style={styles.link}>Listen</Text>
+                </Pressable>
+              </View>
+            ) : <>
+            <SceneIllustration />
+            <Text style={[type.h3, styles.center]}>{web ? "What’s in front of me?" : "See up close"}</Text>
+            <Text style={[type.body, styles.center]}>{web
+              ? "Point your camera at something. I’ll name familiar objects and say where they are in the picture."
+              : "Say “Zoom in” for a closer look or “Read this” to hear printed words."}</Text>
+            </>}
+            {phase === "asking" ? <ActivityIndicator size="large" color={colors.cyan} /> : (
+              <Pressable accessibilityRole="button" onPress={start} style={[styles.action, styles.primary, {alignSelf:"stretch",flex:0}]}>
+                <Ionicons name="camera" color={colors.bg} size={24} />
+                <Text style={[type.button,{color:colors.bg}]}>Start camera</Text>
+              </Pressable>
+            )}
+            {web && <Text style={[type.sub, styles.center]}>Images stay on your device. The first scan downloads about 20 MB.</Text>}
           </Card>
         )}
-        {running ? (
-          <PillButton label="Stop camera" kind="outline" onPress={() => command.current("stop")} />
-        ) : phase === "asking" ? (
-          <PillButton label="Cancel" kind="outline" onPress={() => close()} />
-        ) : (
-          <PillButton label="Start camera" onPress={start} icon={<Ionicons name="camera-outline" color={colors.white} size={24} />} />
+        {live && (
+          <View style={styles.row}>
+            {web && (
+              <Pressable accessibilityRole="button" onPress={() => busy ? command.current("pause") : command.current("describe")}
+                style={[styles.action, styles.primary]}>
+                <Ionicons name={busy ? "close" : "scan-outline"} color={colors.bg} size={22} />
+                <Text style={[type.bodyBold,{color:colors.bg,flexShrink:1}]}>{busy ? "Cancel scan" : "Describe"}</Text>
+              </Pressable>
+            )}
+            <Pressable accessibilityRole="button" onPress={() => command.current("read")} style={styles.action}>
+              <Ionicons name="book-outline" color={colors.cyan} size={22} />
+              <Text style={type.bodyBold}>Read text</Text>
+            </Pressable>
+          </View>
         )}
         {settings && (
           <PillButton label="Open phone settings" kind="soft"
             onPress={() => Linking.openSettings().catch(() => setMessage("Open camera permissions in your phone settings."))} />
         )}
-        {!!message && <Text accessibilityLiveRegion="polite" style={type.body}>{message}</Text>}
+        {live && (
+          <Card style={styles.reply}>
+            <View style={styles.row}>
+              <View style={styles.identity}>
+                {busy ? <ActivityIndicator color={colors.cyan} /> : <Ionicons name="pulse" color={colors.cyan} size={24} />}
+                <Text style={type.label}>VICA</Text>
+              </View>
+              {!!message && !busy && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Listen to camera reply" style={styles.listen}
+                  onPress={() => feedback(message)}>
+                  <Ionicons name="volume-high" size={19} color={colors.cyan} />
+                  <Text style={styles.link}>Listen</Text>
+                </Pressable>
+              )}
+            </View>
+            <Text accessibilityLiveRegion="polite" style={type.body}>{progress || message || cameraHint}</Text>
+            {audioFailed && !busy && <Text style={type.sub}>Audio didn’t start. Check the volume and tap Listen.</Text>}
+          </Card>
+        )}
+        {web && live && (
+          <Pressable accessibilityRole="switch" accessibilityLabel="Keep describing" aria-checked={continuous} accessibilityState={{checked:continuous}}
+            accessibilityHint="Checks the picture every few seconds and announces changes."
+            style={styles.auto} onPress={() => command.current(continuous ? "pause" : "auto")}>
+            <Text style={type.bodyBold}>Keep describing</Text>
+            <View style={[styles.track, continuous && {backgroundColor:colors.cyan,alignItems:"flex-end"}]}>
+              <View style={[styles.thumb,continuous && {backgroundColor:colors.bg}]} />
+            </View>
+          </Pressable>
+        )}
+        {live && <Text style={[type.body, styles.hint]}>{cameraHint}</Text>}
+        {!web && (canSend ? (
+          <Card style={styles.info}>
+            <Text style={type.bodyBold}>Describe a photo</Text>
+            <Text style={type.body}>This sends one photo and your selected priority to the analysis server and may send it to Gemini. The server stores results.</Text>
+            {live && !busy && <PillButton label="Send photo to describe" onPress={() => void describe()} />}
+          </Card>
+        ) : <Text style={type.body}>{nativeHint}</Text>)}
+        <Text style={type.sub}>I can miss hazards or misread labels. Don’t use the camera to decide where to walk or when to cross.</Text>
         <Card style={styles.info}>
           <Text style={type.h3} accessibilityRole="header">Care priority</Text>
           <Text style={type.sub}>For photo descriptions. Say “Mobility mode” or “List profiles”.</Text>
@@ -245,7 +424,7 @@ export default function DetectScreen() {
               const item = careProfiles[key];
               return (
                 <Pressable key={key} accessibilityRole="radio" accessibilityLabel={item.name}
-                  accessibilityHint={item.detail} accessibilityState={{ checked: active, disabled: busy }}
+                  accessibilityHint={item.detail} aria-checked={active} accessibilityState={{ checked: active, disabled: busy }}
                   disabled={busy} onPress={() => command.current(key)}
                   style={[styles.choice, active && styles.chosen]}>
                   <Ionicons name={active ? "checkmark-circle" : "ellipse-outline"} color={active ? colors.cyan : colors.muted} size={20} />
@@ -256,17 +435,6 @@ export default function DetectScreen() {
           </View>
           <Text style={type.body}>{careProfiles[profile].detail}</Text>
         </Card>
-        {canDescribe ? (
-          <Card style={styles.info}>
-            <Text style={type.bodyBold}>Describe a photo</Text>
-            <Text style={type.body}>This sends one photo and your selected priority to the analysis server and may send it to Gemini. The server stores results.</Text>
-            {live && !busy && <PillButton label="Send photo to describe" onPress={describe} />}
-            {busy && <ActivityIndicator accessibilityLabel="Describing photo" color={colors.terraDeep} />}
-          </Card>
-        ) : (
-          <Text style={type.body}>{descriptionHint}</Text>
-        )}
-        <Text style={type.sub}>Check important labels separately. Do not rely on camera results for walking or crossing streets.</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -274,21 +442,35 @@ export default function DetectScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: 28, gap: 14, maxWidth: 620, width: "100%", alignSelf: "center" },
-  preview: { aspectRatio: 1, overflow: "hidden", backgroundColor: colors.lockBg, borderRadius: radius.tile },
-  intro: {
-    minHeight: 295, backgroundColor: colors.card, borderRadius: radius.tile,
-    borderColor: colors.cardBorder, borderWidth: 1,
-    padding: 22, gap: 14, justifyContent: "center", alignItems: "center",
-  },
-  light: { color: colors.white, textAlign: "center" },
-  overlay: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding: 14 },
-  badge: { fontFamily: font.bodyBold, color: colors.white, backgroundColor: "#151B3BCD", paddingVertical: 6, paddingHorizontal: 14, borderRadius: 16 },
-  spinner: { flex: 1 },
-  control: { backgroundColor: colors.terra, width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  zoom: { flexDirection: "row", alignItems: "center", padding: 12, gap: 8 },
-  reset: { alignItems: "center", flex: 1, minHeight: 48, justifyContent: "center" },
-  link: { fontFamily: font.bodyBold, color: colors.terraDeep, fontSize: 15 },
+  header: { flexDirection:"row", gap:9, alignItems:"center", paddingHorizontal:15, paddingVertical:9 },
+  back: { width:44,height:44,borderRadius:23,backgroundColor:colors.terraFaintBg,alignItems:"center",justifyContent:"center" },
+  stop: { flexDirection:"row", gap:4, alignItems:"center", backgroundColor:colors.redFaint, borderRadius:22, minHeight:44, paddingHorizontal:11 },
+  stopLabel: { fontFamily:font.bodyBold, color:colors.rose, fontSize:15 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 28, gap: 10, maxWidth: 620, width: "100%", alignSelf: "center" },
+  preview: { overflow: "hidden", backgroundColor: colors.card, borderRadius: radius.tile },
+  intro: { padding:18, alignItems:"center", gap:12 },
+  center: { textAlign:"center" },
+  overlay: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", padding:12 },
+  badge: { flexDirection:"row", alignItems:"center", gap:7, backgroundColor:"#091022DB", paddingVertical:6, paddingHorizontal:12, borderRadius:18 },
+  dot: { width:8, height:8, borderRadius:4, backgroundColor:colors.mint },
+  badgeLabel: { fontFamily:font.bodyBold, fontSize:15,color:colors.white },
+  starting: { flex:1,alignItems:"center",justifyContent:"center",gap:10 },
+  control: { width:50,height:46,borderRadius:22,alignItems:"center",justifyContent:"center" },
+  zoom: { position:"absolute", bottom:10, alignSelf:"center", flexDirection:"row", alignItems:"center",
+    backgroundColor:"#091022E8", borderRadius:26, borderColor:"#FFFFFF6B", borderWidth:1 },
+  reset: { alignItems:"center", minWidth:56, minHeight:46, justifyContent:"center" },
+  row: { flexDirection:"row", alignItems:"center", gap:10, justifyContent:"space-between" },
+  action: { flex:1, minHeight:52, paddingHorizontal:9, paddingVertical:8, borderRadius:17, gap:8, flexDirection:"row",
+    alignItems:"center",justifyContent:"center",backgroundColor:colors.terraFaintBg, borderColor:"#236278",borderWidth:1 },
+  primary: { backgroundColor:colors.cyan,borderColor:colors.cyan },
+  reply: { paddingHorizontal:16, paddingBottom:12, paddingTop:1 },
+  identity: { minHeight:40, flexDirection:"row", gap:7, alignItems:"center" },
+  listen: { flexDirection:"row",gap:6,alignItems:"center",minHeight:44, paddingHorizontal:6 },
+  link: { fontFamily:font.bodyBold, color:colors.cyan, fontSize:16 },
+  auto: { minHeight:46, flexDirection:"row", alignItems:"center", justifyContent:"space-between", paddingHorizontal:6 },
+  track: { width:52, height:31, padding:4, backgroundColor:colors.fieldBorder, borderRadius:16 },
+  thumb: { width:23, height:23,borderRadius:12, backgroundColor:colors.white },
+  hint: { color:colors.muted },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { minHeight: 52, padding: 10, flexDirection: "row", alignItems: "center", gap: 6,
     flexBasis: "46%", flexGrow: 1, backgroundColor: colors.bg, borderRadius: 14,

@@ -1,5 +1,6 @@
 import { AppState, Linking, Platform } from "react-native";
 import { useSyncExternalStore } from "react";
+import { quietCamera } from "./cameraVoice";
 import { clearLocalChat } from "./localChat";
 import { commandText, greeting, handleUtterance, screenLabel } from "./brain";
 import { language } from "./languages";
@@ -32,6 +33,7 @@ let wake = false;
 let active: (()=>void) | undefined;
 let next: ReturnType<typeof setTimeout> | undefined;
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
+const audioRetry = "Audio didn’t start. Tap Listen in Chat or check your phone’s volume.";
 const privateScreen = (p:string) => ["/account", "/setup", "/alarm", "/fall", "/pulse-alert"].includes(p);
 
 function update(patch:Partial<Conversation>) {
@@ -61,6 +63,7 @@ export function endVoice(notice = "") {
   const wasLocked = state.lock;
   update({enabled:false, lock:false, phase:"idle", busy:false, preview:"", notice});
   if (wasLocked) stopLockSession();
+  quietCamera();
   pauseReading();
   stop();
 }
@@ -104,7 +107,7 @@ function openTurn() {
   const valid = () => token === turn && permitted();
   try {
     const dispose = listen({
-      ready() { if (valid()) update({phase:wake ? "waiting" : "listening",notice:""}); },
+      ready() { if (valid()) update({phase:wake ? "waiting" : "listening",notice:state.notice === audioRetry ? audioRetry : ""}); },
       partial(text) { if (valid() && !wake && foreground) update({preview:text}); },
       final(text) {
         if (!valid()) return;
@@ -250,7 +253,8 @@ export function mountConversation() {
       if (!e.private && foreground && !privateScreen(route)) append("vica",e.text);
       update({preview:"",phase:e.playing ? "speaking" : state.enabled ? "starting" : "idle"});
     } else {
-      update({phase:state.enabled ? "starting" : "idle"});
+      update({phase:state.enabled ? "starting" : "idle",
+        ...(e.failed && !e.private ? {notice:audioRetry} : {})});
       schedule();
     }
   });

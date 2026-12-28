@@ -13,7 +13,7 @@ const tools = [
   ["Settings", "Voice, language and on-device chat", "settings", "/settings"],
   ["NAVI-BI", "Try the companion’s face, captions and vibration", "happy", "/navi-bi"],
   ["Navigate", "Find a place or get walking directions", "navigate", "/navigate"],
-  ["Look around", "Magnify details with the camera", "scan", "/detect"],
+  ["Look around", "Describe, magnify or read a scene", "scan", "/detect"],
   ["Medicines", "View reminders and mark doses", "medkit", "/meds"],
   ["My health", "Record pulse and blood pressure", "heart", "/health"],
   ["Family view", "Review the entries on this phone", "people", "/family"],

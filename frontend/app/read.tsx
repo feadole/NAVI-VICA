@@ -53,12 +53,13 @@ export default function ReadScreen() {
   const cameraOn = scan.phase === "starting" || scan.phase === "camera" || scan.phase === "capture";
   const fontSize = Math.round(23 * getState().profile.textScale);
 
-  function scanPage(auto = false, file = false) {
+  function scanPage(options: { auto?: boolean; file?: boolean; image?: string } = {}) {
     audio.pause();
     audio.setMessage("");
     top();
-    if (file) void scan.photo();
-    else void scan.start(auto);
+    if (options.image) scan.fromCamera(options.image);
+    else if (options.file) void scan.photo();
+    else void scan.start(options.auto);
   }
 
   // Keep the same focus subscription while text and playback position change.
@@ -69,9 +70,10 @@ export default function ReadScreen() {
       audio.pause();
     } else if (request === "scan") {
       if (scan.phase === "camera") void scan.capture();
-      else if (!scanning) scanPage(true);
+      else if (!scanning) scanPage({ auto: true });
     } else if (typeof request === "object") {
       scan.close();
+      if ("image" in request) return scanPage(request);
       setSource("text");
       audio.accept(request.text);
     } else if (!scanning) {
@@ -107,7 +109,7 @@ export default function ReadScreen() {
   const sources = canScan ? (
     <View style={styles.sources}>
       <Button label="Use camera" icon="camera" primary={!reader} onPress={() => scanPage()} />
-      <Button label="From photos" icon="images-outline" onPress={() => scanPage(false, true)} />
+      <Button label="From photos" icon="images-outline" onPress={() => scanPage({ file: true })} />
     </View>
   ) : null;
   const hint = !canScan

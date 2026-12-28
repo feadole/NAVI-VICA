@@ -1,6 +1,5 @@
-// Only the focused magnifier handles these commands. Describing a photo
-// requires the separate on-screen upload button, even with voice enabled.
-export type CameraCommand = "start" | "stop" | "in" | "out" | "reset" | "on" | "off" | "toggle" | "describe" | "profiles" | CareProfile;
+// Only a focused camera can receive controls. Voice never authorizes an upload.
+export type CameraCommand = "start" | "stop" | "in" | "out" | "reset" | "on" | "off" | "toggle" | "describe" | "profiles" | "auto" | "pause" | "repeat" | "read" | "quiet" | CareProfile;
 type Handler = (action: CameraCommand) => void;
 let listener: Handler | undefined;
 let pendingUntil = 0;
@@ -10,6 +9,10 @@ export function queueCamera() {
   else pendingUntil = Date.now() + 5000;
 }
 
+export function quietCamera() {
+  listener?.("quiet");
+}
+
 export function registerCamera(handler: Handler) {
   listener = handler;
   const launch = Date.now() < pendingUntil;
@@ -17,6 +20,9 @@ export function registerCamera(handler: Handler) {
   if (launch) handler("start");
   return () => { if (listener === handler) listener = undefined; };
 }
+
+// Only explicit vision requests can start a new camera session.
+export const sceneRequest = /^(?:please )?(?:look around|see for me|describe (?:my surroundings|what you see|(?:this|the) (?:scene|view|room))|what (?:do|can) you see|what(?: is|['’]s) (?:around me|in front of me)|what am i looking at)\??$/i;
 
 const commands: [RegExp, CameraCommand][] = [
   [/^(?:(?:list|show|which|what|what are the) )?(?:care |camera |detect )?(?:profiles|priorities|modes)$/, "profiles"],
@@ -28,7 +34,12 @@ const commands: [RegExp, CameraCommand][] = [
   [/^(?:turn )?(?:on (?:the )?(?:flash ?light|torch|light)|(?:the )?(?:flash ?light|torch|light) on)$/, "on"],
   [/^(?:turn )?(?:off (?:the )?(?:flash ?light|torch|light)|(?:the )?(?:flash ?light|torch|light) off)$/, "off"],
   [/^(?:toggle (?:the )?)?(?:flash ?light|torch)$/, "toggle"],
-  [/^(?:detect|look around|what do you see|what can you see|what is around me|describe(?: .+)?|(?:send|take) (?:a |the )?(?:photo|picture))$/, "describe"],
+  [sceneRequest, "describe"],
+  [/^(?:keep describing|keep looking|(?:enable|start|turn on) (?:auto |continuous )?descriptions)$/, "auto"],
+  [/^(?:(?:stop|pause|disable|turn off) (?:auto |continuous )?descriptions|stop describing)$/, "pause"],
+  [/^(?:repeat(?: that| it)?|say (?:it|that) again|repeat description)$/, "repeat"],
+  [/^(?:read (?:this|text|it|(?:the |this )?(?:label|sign|document|page))|scan (?:this|text)|what does (?:this|that) say)$/, "read"],
+  [/^(?:detect|scan again|describe(?: again| this| (?:the |my )?surroundings)?|what(?: is|['’]s) this|(?:send|take) (?:a |the )?(?:photo|picture))$/, "describe"],
 ];
 
 export function handleCameraCommand(raw: string): boolean {
@@ -74,15 +85,31 @@ export function describeObjects(scene: { detections: Detection[] } | null, profi
   if (!Array.isArray(scene?.detections)) return "Photo analysis is unavailable. You can still zoom or say read this.";
   const rank = (d: Detection) => profile === "vision"
     ? positions.indexOf(d.position) : Number(!priority[profile].test(d.class_name.toLowerCase()));
-  const limit = profile === "vision" ? 8 : profile === "cognitive" ? 2 : 4;
+  const limit = profile === "vision" ? 6 : profile === "cognitive" ? 2 : 4;
   const items = scene.detections.filter(d => d && typeof d.class_name === "string" &&
     /^[a-z][a-z0-9 -]{0,44}$/i.test(d.class_name) && positions.includes(d.position) &&
     Number.isFinite(d.confidence) && d.confidence >= .5 && d.confidence <= 1)
     .sort((a, b) => rank(a) - rank(b) || b.confidence - a.confidence)
     .slice(0, limit);
-  if (!items.length) return "I couldn’t identify objects in the photo. I can miss hazards.";
-  const labels = items.map(d => d.class_name + " on the " + d.position).map(s => s.replace("on the center", "in the center"));
+  if (!items.length) return "I couldn’t identify anything clearly. Hold still or try more light. I can miss hazards.";
+  const labels = items.map(d => {
+    const name = d.class_name.toLowerCase();
+    const article = /^(scissors|skis|stairs|steps|equipment|broccoli)$/.test(name)
+      ? "" : /^[aeiou]/.test(name) ? "an " : "a ";
+    return article + name + (d.position === "center" ? " in the center" : " on the " + d.position);
+  });
   if (profile === "cognitive") return "Possibly " + labels.join(". Also, ") + ".";
-  return "In the photo, I may see " + labels.join(", ") +
+  const list = labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " and " + labels.at(-1);
+  return "I think I see " + list +
     (profile === "health" ? ". Check labels. I can’t identify medicines." : ". I can miss hazards.");
+}
+
+// Match the centered, cover-fit preview, including the current digital zoom.
+export function cropFrame(videoW: number, videoH: number, viewW: number, viewH: number, zoom: number) {
+  if (![videoW, videoH, viewW, viewH, zoom].every(n => Number.isFinite(n) && n > 0) || zoom < 1) {
+    throw new Error("Wait for a clear camera image, then try again.");
+  }
+  const scale = Math.max(viewW / videoW, viewH / videoH) * zoom;
+  const w = viewW / scale, h = viewH / scale;
+  return { x: (videoW - w) / 2, y: (videoH - h) / 2, w, h };
 }

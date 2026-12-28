@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  getReadingActive, handleReaderCommand, onReaderIdle, pauseReading, queueReading, queueScan,
+  getReadingActive, handleReaderCommand, onReaderIdle, pauseReading, queuePhoto, queueReading, queueScan,
   readingParts, registerReader, setReadingActive,
 } from "../lib/reading.ts";
 
@@ -54,4 +54,39 @@ test("camera handoff, interruption and idle transitions do not duplicate", () =>
   off();
   idle();
   assert.deepEqual(events, ["scan", "pause", "idle"]);
+});
+
+test("live frames are consumed once without starting another scan or accepting URLs", () => {
+  const events = [];
+  const image = "data:image/jpeg;base64,/9j/2Q==";
+  assert.equal(queuePhoto(image), true);
+  const off = registerReader(event => events.push(event));
+  assert.equal(queuePhoto("https://example.org/photo.jpg"), false);
+  assert.equal(queuePhoto("data:image/jpeg;base64,"), false);
+  const png = "data:image/png;base64,iVBORw==";
+  assert.equal(queuePhoto(png), true);
+  off();
+  registerReader(event => events.push(event))();
+  assert.deepEqual(events, [{ image }, { image: png }]);
+});
+
+test("unconsumed photos expire even if timers are suspended and clear on interruption or replacement", t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const events = [];
+  const open = () => registerReader(event => events.push(event))();
+  const image = "data:image/jpeg;base64,/9j/2Q==";
+  queuePhoto(image);
+  t.mock.timers.tick(5000);
+  open();
+  queuePhoto(image);
+  t.mock.timers.setTime(Date.now() + 5001);
+  open();
+  queuePhoto(image);
+  pauseReading();
+  open();
+  queuePhoto(image);
+  queueReading("New request");
+  t.mock.timers.tick(6000);
+  open();
+  assert.deepEqual(events, [{ text: "New request" }]);
 });

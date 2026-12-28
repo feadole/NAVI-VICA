@@ -8,7 +8,7 @@ const web = join(root, "web");
 const files = readdirSync(web, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile())
   .map(entry => join(entry.parentPath, entry.name).slice(web.length).replaceAll("\\", "/"))
-  .filter(name => /\.(js|ttf|woff2?|png|ico)$/.test(name) && name !== "/offline.js");
+  .filter(name => /\.(js|png|ico)$/.test(name) && name !== "/offline.js");
 
 const icons = [192, 512].map(size => {
   const src = "install-" + size + ".png";
@@ -21,7 +21,20 @@ writeFileSync(join(web, "manifest.webmanifest"), JSON.stringify({
   display: "standalone", background_color: "#0B1120", theme_color: "#0B1120", icons,
 }));
 
+// A protected preview may not serve separate font requests in an in-app browser.
+// Include just the four body and heading faces in the page and its offline copy.
+const faces = [
+  ["manrope", "Manrope", "700Bold"], ["manrope", "Manrope", "800ExtraBold"],
+  ["atkinson-hyperlegible", "AtkinsonHyperlegible", "400Regular"],
+  ["atkinson-hyperlegible", "AtkinsonHyperlegible", "700Bold"],
+].map(([folder, family, weight]) => {
+  const name = family + "_" + weight;
+  const data = readFileSync(join("node_modules", "@expo-google-fonts", folder, weight, name + ".ttf"));
+  return `@font-face{font-family:${name};font-display:swap;src:url(data:font/ttf;base64,${data.toString("base64")}) format("truetype")}`;
+}).join("\n");
+
 const html = readFileSync(join(web, "index.html"), "utf8").replace("</head>", `
+    <style id="vica-fonts">${faces}</style>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/install-192.png" />
     <meta name="theme-color" content="#0B1120" />

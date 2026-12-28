@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { View, ActivityIndicator, Platform, StyleSheet } from "react-native";
 import { VoiceDock } from "../components/VoiceDock";
 import { mountConversation } from "../lib/conversation";
+import { mountSpeechActivation } from "../lib/speech";
 import { initializeAuth, getAccount, subscribeAuth } from "../lib/auth";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFonts } from "expo-font";
@@ -20,12 +21,14 @@ import { startFallDetection, stopFallDetection } from "../lib/fall";
 export const unstable_settings = { initialRouteName: "home" };
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
+  const embedded = Platform.OS === "web" && typeof document !== "undefined" && !!document.getElementById("vica-fonts");
+  const [fontsLoaded, fontError] = useFonts(embedded ? {} : {
     ...Ionicons.font, Manrope_700Bold, Manrope_800ExtraBold, AtkinsonHyperlegible_400Regular, AtkinsonHyperlegible_700Bold,
   });
   const [booted, setBooted] = useState(false);
   const fallEnabled = useSyncExternalStore(subscribe, () => !!getState().profile.fallDetectionEnabled);
   const [scope,setScope] = useState("");
+  useEffect(mountSpeechActivation, []);
   useEffect(() => {
     let current: string | undefined;
     let alive = true;
@@ -69,7 +72,7 @@ export default function RootLayout() {
     return stopFallDetection;
   }, [booted, fallEnabled]);
 
-  if ((!fontsLoaded && !fontError) || !booted) {
+  if ((Platform.OS !== "web" && !fontsLoaded && !fontError) || !booted) {
     return <View style={styles.loading}><ActivityIndicator color={colors.terraDeep} size="large" /></View>;
   }
 

@@ -5,6 +5,16 @@ const { FileStore } = require('metro-cache');
 
 const config = getDefaultConfig(__dirname);
 
+// Keep Expo's icon implementation on native. Web previews render inline paths,
+// independent of font requests, browser font settings and private-use glyphs.
+const resolve = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, name, platform) => {
+  if (platform === "web" && name === "@expo/vector-icons/Ionicons") {
+    return { type: "sourceFile", filePath: path.resolve(__dirname, "components/Ionicons.web.tsx") };
+  }
+  return (resolve || context.resolveRequest)(context, name, platform);
+};
+
 // Use a stable on-disk store (shared across web/android)
 const root = process.env.METRO_CACHE_ROOT || path.join(__dirname, '.metro-cache');
 config.cacheStores = [

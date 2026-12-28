@@ -1,12 +1,22 @@
-// Keep the reader's text in memory. The handoff lasts only until /read opens.
+// Keep reader handoffs in memory, never in navigation history or persistent state.
 // A recognized command controls playback, never the contents of the document.
 export type ReaderAction = "play" | "pause" | "restart" | "next" | "previous" | "repeat" | "slower" | "faster" | "scan";
-type ReaderRequest = ReaderAction | { text: string };
+type ReaderRequest = ReaderAction | { text: string } | { image: string };
 type Listener = (request: ReaderRequest) => void;
 let listener: Listener | undefined;
 let pending: ReaderRequest | undefined;
+let photoTimer: ReturnType<typeof setTimeout> | undefined;
+let photoExpires = 0;
+const photoLifetime = 5000;
 let active = false;
 const idleListeners = new Set<() => void>();
+
+function clearPending() {
+  clearTimeout(photoTimer);
+  photoTimer = undefined;
+  photoExpires = 0;
+  pending = undefined;
+}
 
 export function getReadingActive() { return active; }
 export function setReadingActive(value: boolean) {
@@ -19,14 +29,17 @@ export function onReaderIdle(callback: () => void) {
   return () => { idleListeners.delete(callback); };
 }
 export function pauseReading() {
+  if (photoExpires) clearPending();
   if (active) listener?.("pause");
 }
 export function registerReader(fn: Listener) {
   listener = fn;
   if (pending) {
     const request = pending;
-    pending = undefined;
-    fn(request);
+    // A browser may suspend timers when the phone locks.
+    const expired = photoExpires && Date.now() >= photoExpires;
+    clearPending();
+    if (!expired) fn(request);
   }
   return () => {
     if (listener === fn) {
@@ -36,11 +49,23 @@ export function registerReader(fn: Listener) {
   };
 }
 function handoff(request: ReaderRequest) {
+  clearPending();
   if (listener) listener(request);
-  else pending = request;
+  else {
+    pending = request;
+    if (typeof request === "object" && "image" in request) {
+      photoExpires = Date.now() + photoLifetime;
+      photoTimer = setTimeout(clearPending, photoLifetime);
+    }
+  }
 }
 export function queueReading(text: string) {
   if (text.trim()) handoff({ text });
+}
+export function queuePhoto(image: string) {
+  if (!/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]/.test(image)) return false;
+  handoff({ image });
+  return true;
 }
 export function queueScan() { handoff("scan"); }
 

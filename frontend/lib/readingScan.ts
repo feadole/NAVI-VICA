@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from "react";
 import { AppState, Keyboard, Platform } from "react-native";
 import { Camera, type CameraView } from "expo-camera";
+import { randomUUID } from "expo-crypto";
 import { launchImageLibraryAsync } from "expo-image-picker";
-import { cacheDirectory, deleteAsync } from "expo-file-system/legacy";
+import { cacheDirectory, deleteAsync, writeAsStringAsync } from "expo-file-system/legacy";
 import { canScan, scanText } from "./ocr";
 import { getState } from "./store";
 import { speak, stop } from "./speech";
@@ -79,12 +80,23 @@ export function useReadingScan(onReady: (text: string) => void, report: (message
   }
 
   async function extract(id: AbortController, uri: string) {
+    const cleanup = () => release(uri);
     try {
       if (id.signal.aborted) return;
       clearTimeout(timer.current);
       setPhase("processing");
       speak("Looking for text.");
       timer.current = setTimeout(() => fail(id, "The scan timed out. Try again or paste text."), 45000);
+      // The native extractor only accepts file paths. Leave web frames in memory.
+      if (!web && uri.startsWith("data:image/")) {
+        if (!cacheDirectory) return fail(id, "I couldn’t open this photo. Try scanning again.");
+        const image = uri;
+        const extension = image.startsWith("data:image/png") ? "png" : "jpg";
+        uri = cacheDirectory + "reader-" + randomUUID() + "." + extension;
+        await writeAsStringAsync(uri, image.slice(image.indexOf(",") + 1), { encoding: "base64" });
+        if (id.signal.aborted) return;
+        id.signal.addEventListener("abort", cleanup, { once: true });
+      }
       const text = await scanText(uri, getState().profile.language, id.signal);
       if (id.signal.aborted) return;
       if (!text) return fail(id, "I couldn’t find text. Move closer and try again in brighter light.");
@@ -95,8 +107,15 @@ export function useReadingScan(onReady: (text: string) => void, report: (message
     } catch {
       fail(id, "I couldn’t read the image. Check your connection for the text recognition download, then try again.");
     } finally {
-      release(uri);
+      id.signal.removeEventListener("abort", cleanup);
+      cleanup();
     }
+  }
+
+  function fromCamera(image: string) {
+    if (AppState.currentState !== "active") return;
+    const id = begin();
+    if (id) void extract(id, image);
   }
 
   async function photo() {
@@ -177,5 +196,5 @@ export function useReadingScan(onReady: (text: string) => void, report: (message
     if (current.current) fail(current.current, cameraError);
   }
 
-  return { camera, phase, countdown, start, photo, capture, ready, mountError, close, pickerOpen };
+  return { camera, phase, countdown, start, photo, fromCamera, capture, ready, mountError, close, pickerOpen };
 }

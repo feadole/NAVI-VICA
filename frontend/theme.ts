@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 export const colors = {
   bg: "#0B1120", card: "#141F33", cardBorder: "#293955", fieldBorder: "#465978",
   ink: "#F5F9FF", muted: "#BAC9E1", faint: "#A4B6D0",
@@ -10,9 +12,10 @@ export const colors = {
   white: "#FFFFFF", lockBg: "#0B1120",
 };
 
+const family = (name: string) => Platform.OS === "web" ? name + ", system-ui, Arial, sans-serif" : name;
 export const font = {
-  heading: "Manrope_800ExtraBold", headingMedium: "Manrope_700Bold",
-  body: "AtkinsonHyperlegible_400Regular", bodyBold: "AtkinsonHyperlegible_700Bold",
+  heading: family("Manrope_800ExtraBold"), headingMedium: family("Manrope_700Bold"),
+  body: family("AtkinsonHyperlegible_400Regular"), bodyBold: family("AtkinsonHyperlegible_700Bold"),
 };
 
 export const radius = {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeObjects, handleCameraCommand, isCareProfile, queueCamera, registerCamera } from "../lib/cameraVoice.ts";
+import { cropFrame, sceneRequest, quietCamera, describeObjects, handleCameraCommand, isCareProfile, queueCamera, registerCamera } from "../lib/cameraVoice.ts";
 
 test("camera starts only on request, profile commands require focus and uploads stay manual", () => {
   const actions = [];
@@ -13,8 +13,8 @@ test("camera starts only on request, profile commands require focus and uploads 
       assert.equal(handleCameraCommand(text), true, text);
     }
     assert.equal(handleCameraCommand("open health"), false);
-    assert.equal(handleCameraCommand("read this"), false);
-    assert.deepEqual(actions, ["start", "profiles", "mobility", "vision", "cognitive", "health", "in", "reset", "on", "describe", "stop"]);
+    assert.equal(handleCameraCommand("read this"), true);
+    assert.deepEqual(actions, ["start", "profiles", "mobility", "vision", "cognitive", "health", "in", "reset", "on", "describe", "stop", "read"]);
   } finally { off(); }
   assert.equal(handleCameraCommand("zoom in"), false);
 });
@@ -30,9 +30,9 @@ const photo = {
 };
 
 test("profiles prioritize obstacles, spatial detail, room landmarks or equipment", () => {
-  assert.match(describeObjects(photo, "mobility"), /see truck.*chair/);
-  assert.match(describeObjects(photo, "vision"), /see plant.*door.*chair.*truck.*bottle/);
-  assert.match(describeObjects(photo, "health"), /see bottle.*Check labels/);
+  assert.match(describeObjects(photo, "mobility"), /see a truck.*chair/);
+  assert.match(describeObjects(photo, "vision"), /see a plant.*door.*chair.*truck.*bottle/);
+  assert.match(describeObjects(photo, "health"), /see a bottle.*Check labels/);
   const short = describeObjects(photo, "cognitive");
   assert.match(short, /door.*chair/);
   assert.doesNotMatch(short, /bottle|truck|plant/);
@@ -46,4 +46,24 @@ test("unknown priorities, missing server and low confidence cannot imply a clear
   assert.equal(isCareProfile("health"), true);
   assert.match(describeObjects(null, "vision"), /unavailable/);
   assert.match(describeObjects({ detections: [object("stairs", "left", .4)] }, "mobility"), /miss hazards/);
+});
+
+test("live requests use a fresh image, repeat and pause stay separate, stop voice cancels narration", () => {
+  const actions = [];
+  assert.ok(sceneRequest.test("What’s in front of me?"));
+  assert.ok(sceneRequest.test("What do you see?"));
+  assert.equal(sceneRequest.test("I wrote look around in my notes"), false);
+  const off = registerCamera(action => actions.push(action));
+  try {
+    for (const sentence of ["Hey VICA, what can you see?", "describe again", "repeat", "keep describing",
+      "pause descriptions", "read this", "what does this say?"]) assert.ok(handleCameraCommand(sentence));
+    quietCamera();
+    assert.deepEqual(actions, ["describe","describe","repeat","auto","pause","read","read","quiet"]);
+  } finally { off(); }
+});
+
+test("web scanning follows the visible crop and digital zoom in both orientations", () => {
+  assert.deepEqual(cropFrame(900, 1200, 300, 200, 1), {x:0,y:300,w:900,h:600});
+  assert.deepEqual(cropFrame(1200, 900, 200, 300, 2), {x:450,y:225,w:300,h:450});
+  assert.throws(() => cropFrame(0, 0, 350, 220, 1));
 });

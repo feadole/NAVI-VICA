@@ -1,5 +1,5 @@
 import { Platform } from "react-native";
-import { recognizer } from "./recognizer";
+import { createRecognizer, recognizer } from "./recognizer";
 import { speechLanguage } from "./speech";
 
 export function available() {
@@ -22,7 +22,7 @@ type Observer = {
 // One active recognizer. A disposed turn can never submit its last partial
 // transcript, even if the OS delivers a late result after an interruption.
 export function listen(observer: Observer, localOnly = false) {
-  const engine = recognizer;
+  const engine = createRecognizer();
   if (!engine) throw new Error("Speech unavailable");
   let alive = true;
   let timer: ReturnType<typeof setTimeout>;

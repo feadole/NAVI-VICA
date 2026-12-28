@@ -9,7 +9,7 @@ import { requestedDestination, requestedTransit, queueDestination } from "./dire
 import { handleReaderCommand, queueReading, queueScan } from "./reading";
 import { handleGuidanceCommand } from "./guidance";
 import { handleMedicineCommand, prepareMedicine } from "./medicineVoice";
-import { handleCameraCommand, queueCamera } from "./cameraVoice";
+import { handleCameraCommand, queueCamera, sceneRequest } from "./cameraVoice";
 import { parseReminder } from "./voiceCommands";
 import { lastSpoken } from "./speech";
 
@@ -142,11 +142,11 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
       ? "Enter your home address once so I can use it next time."
       : "I have " + destination + ". Say “plan a walk” or choose a map app." : "Say “destination” followed by a place or address.");
   }
-  if (/^(?:please )?(?:start|turn on|activate) (?:my |the )?camera$/.test(c)) {
+  if (sceneRequest.test(c) || /^(?:please )?(?:start|turn on|activate|open) (?:my |the )?camera$/.test(c)) {
     queueCamera(); router.navigate("/detect"); return null;
   }
   if (/\b(look around|describe (?:my|this|the)|detect|see for me|around me|in front of me|magnif\w*|camera)\b/.test(c)) {
-    router.navigate("/detect"); return named(labels.tileDetect,"Camera magnifier. Say “start camera” to magnify, or “read this” to scan text.");
+    router.navigate("/detect"); return named(labels.tileDetect,"Look around. Say “start camera” or “read this”.");
   }
   if (/\b(medicines?|pills?|tablets?|alarms?|remind\w*|meds|i took it|taken)\b/.test(c)) {
     router.navigate("/meds"); return named(labels.tileAlarms,"Here are your medicines. You can say “remind me to take my vitamins at 8 AM”.");

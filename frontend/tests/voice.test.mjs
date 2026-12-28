@@ -30,9 +30,9 @@ test("magnifier only receives spoken commands when focused", () => {
   assert.equal(handleCameraCommand("zoom in"),false);
   queueCamera();
   const unbind = registerCamera(e=>events.push(e));
-  assert.equal(handleCameraCommand("read this"),false);
+  assert.equal(handleCameraCommand("read this"),true);
   for (const text of ["zoom in", "flashlight on","zoom out", "stop camera"]) assert.ok(handleCameraCommand(text));
   unbind();
   assert.equal(handleCameraCommand("start camera"),false);
-  assert.deepEqual(events,["start","in","on","out","stop"]);
+  assert.deepEqual(events,["start","read","in","on","out","stop"]);
 });
