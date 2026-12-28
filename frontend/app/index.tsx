@@ -195,16 +195,12 @@ export default function SignIn(){
   return <View style={{flex:1,flexDirection:"row"}}>
     {wide && <View style={styles.side}>
       <View style={styles.sideContent}><Brand inverse/></View>
-      <View>
+      <View style={styles.sideBody}>
         <View style={styles.sideContent}>
           <Text style={styles.sideTitle}>Everyday support,{"\n"}your way.</Text>
           <Text style={styles.sideCopy}>Follow a conversation with live captions, read a letter, find a route or manage your care.</Text>
         </View>
         <VoiceWave height={Math.min(190,height*.21)} active={voice.enabled}/>
-      </View>
-      <View style={styles.sideContent}>
-        <Text style={styles.sideFoot}>For Deaf and disabled people, older adults and anyone living with a health condition.</Text>
-        <Text style={styles.credit}>NAVI-VICA  /  Adole Faith</Text>
       </View>
     </View>}
     <SafeAreaView style={styles.screen}>
@@ -338,8 +334,7 @@ const styles=StyleSheet.create({
   sideContent:{paddingHorizontal:"11%",gap:15},
   sideTitle:{fontFamily:font.heading,fontSize:42,lineHeight:52,letterSpacing:-1.3,color:"white"},
   sideCopy:{fontFamily:font.body,fontSize:21,lineHeight:30,color:"#D6E6FA",marginBottom:30,maxWidth:420},
-  sideFoot:{fontFamily:font.body,fontSize:17,lineHeight:24,maxWidth:395,color:"#E0EDFF"},
-  credit:{fontFamily:font.body,fontSize:15,color:"#BFD5F4"},
+  sideBody:{flex:1,justifyContent:"center",paddingBottom:30},
   loading:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:colors.bg,gap:14,padding:20},
   wrap:{flexGrow:1,width:"100%",maxWidth:550,alignSelf:"center"},
   top:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},

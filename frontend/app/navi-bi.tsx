@@ -14,8 +14,8 @@ import { useConversation } from "../lib/conversation";
 import { onSpeech, speak, stop, useSpokenFeedback } from "../lib/speech";
 import { modes, setups, registerCompanion, type Action, type Face } from "../lib/companion";
 
-const initial = "Hello! I’m NAVI-BI.";
-const modelDescription = "A folding flying companion with a smiling display, cameras and a wristband. The phone would handle speech and vision. This is a concept. No device is connected.";
+const initial = "How would you like to communicate?";
+const modelDescription = "The NAVI-BI design includes a folding rotor, a display, cameras and a wristband. These controls use your current device. No aircraft or wristband is connected.";
 function buzz() {
   if (Platform.OS === "web") return !!navigator.vibrate?.([130,90,130]);
   Vibration.vibrate(160);
@@ -37,7 +37,7 @@ function Display({mode,text,large}:{mode:Face;text:string;large:boolean}) {
       {hands && <Ionicons name="hand-right" color={colors.terra} size={caption?29:51}/>}
     </View>
     {!caption && <Text style={[styles.caption,large && styles.large]}>{text}</Text>}
-    {hands && <Text style={type.sub}>The hand symbols illustrate the display. Sign language translation is still a research goal.</Text>}
+    {hands && <Text style={type.sub}>The hand symbols are visual cues. They do not translate sign language.</Text>}
   </>;
 }
 
@@ -51,7 +51,7 @@ export default function Companion() {
   const [details,setDetails] = useState(false);
   const [vibrationError,setVibrationError] = useState(false);
   const scroll = useRef<ScrollView>(null);
-  const mode = profile.faceMode || "face";
+  const mode = profile.faceMode || "text";
   const spoken = useSpokenFeedback();
   const audio = spoken && profile.companionVoice !== false;
   const vibrate = !!profile.companionBuzz;
@@ -120,15 +120,13 @@ export default function Companion() {
         <Text style={styles.modelText}>{details?"Close":"Model"}</Text>
       </Pressable>}/>
     <ScrollView ref={scroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-      <Text style={type.sub}>Phone preview · No aircraft or wristband connected</Text>
       {details && <Card style={styles.panel}>
         <View style={styles.image}><Image source={require("../assets/images/navi-bi.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"
           accessibilityLabel="NAVI-BI 3D design with a folding rotor above a smiling teal shell, a carry case and a wristband."/></View>
-        <Text style={type.h3}>Your aerial companion</Text>
+        <Text style={type.h3}>NAVI-BI hardware concept</Text>
         <Text style={type.body}>{modelDescription}</Text>
         <View style={[styles.image,{aspectRatio:1435/446}]}><Image source={require("../assets/images/navi-bi-fold.png")} style={{width:"100%",height:"100%"}} resizeMode="contain"
           accessibilityLabel="The rotor folds like an umbrella and the mast retracts so NAVI-BI fits in the case."/></View>
-        <Text style={type.sub}>Autodesk Fusion concept by Adole Faith. The preview uses this phone’s screen, speaker and supported vibration.</Text>
         <PillButton label="Back to companion" onPress={()=>{stop();setDetails(false);}} />
       </Card>}
       <Card style={styles.panel}>
@@ -138,8 +136,10 @@ export default function Companion() {
           <PillButton kind="red" label="I need help" onPress={()=>run("help")}/>
           <Text style={type.sub}>Practice check-in. This phone won’t send a photo or message.</Text>
         </> : <>
-          <PillButton icon={<Ionicons name="heart-outline" size={23} color={colors.white}/>} height={52} label="Try a check-in" onPress={()=>run("check")}/>
-          <PillButton kind="soft" height={48} label="Try a medicine reminder" onPress={()=>run("medication")}/>
+          <PillButton icon={<Ionicons name="chatbubbles-outline" size={23} color={colors.white}/>}
+            height={54} label="Live captions and messages" onPress={()=>router.navigate("/communication")}/>
+          <PillButton kind="soft" height={52} label="Set a check-in" onPress={()=>router.navigate("/safety")}/>
+          <PillButton kind="soft" height={52} label="My medicines" onPress={()=>router.navigate("/meds")}/>
         </>}
       </Card>
       <Card style={styles.panel}>
@@ -159,12 +159,18 @@ export default function Companion() {
         {vibrationError && <Text accessibilityRole="alert" style={type.body}>This device or browser did not allow vibration.</Text>}
       </Card>
       <Text style={type.h3}>Communication setup</Text>
-      <Text style={type.body}>Choose a starting point for NAVI-BI. Change any channel above. Your choices stay on this phone.</Text>
+      <Text style={type.body}>Choose a starting point, then adjust the display, speech or vibration. Your preferences stay on this device.</Text>
       {setups.map((item,i)=><Row key={item.label} title={item.label} selected={item.label===profile.companionSetup}
         subtitle={[item.mode==="both"?"Text and hands":item.mode==="face"?"Face":i===2?"Large text":"Short text",item.audio?"voice":"silent",item.buzz?"vibration":""].filter(Boolean).join(" · ")}
         icon={<Text style={styles.modelText}>{i+1}</Text>}
         right={<Ionicons name={item.label===profile.companionSetup?"checkmark-circle":"chevron-forward"} size={22} color={colors.cyan}/>}
         onPress={()=>run({setup:i})}/>)}
+      <Card style={styles.panel}>
+        <SectionLabel>Test your settings</SectionLabel>
+        <Text style={type.body}>See how a prompt looks and sounds. These examples don’t set a timer or contact anyone.</Text>
+        <PillButton kind="soft" height={48} label="Try a check-in" onPress={()=>run("check")}/>
+        <PillButton kind="soft" height={48} label="Try a medicine reminder" onPress={()=>run("medication")}/>
+      </Card>
     </ScrollView>
   </SafeAreaView>;
 }

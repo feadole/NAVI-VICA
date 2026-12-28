@@ -1,6 +1,6 @@
 # NAVI-VICA web 2.7
 
-NAVI-VICA is an assistive web app for people with disabilities, Deaf and hard-of-hearing people, older adults and people living with health conditions. Type, use captions, show a written message, speak or combine these options. Reading, walking directions and daily care work without extra hardware. The optional NAVI-BI preview explores the communication modes of Adole Faith’s folding flying companion concept. It does not control physical hardware.
+NAVI-VICA is an assistive web app for people with disabilities, Deaf and hard-of-hearing people, older adults and people living with health conditions. Type, use captions, show a written message, speak or combine these options. Reading, walking directions and daily care work without extra hardware. The optional NAVI-BI preview explores the communication modes of the proposed folding aerial companion. It does not control physical hardware.
 
 ## Review with sound off
 
@@ -94,6 +94,6 @@ Confirm the proposed identifier `com.feadole.navivica` against the intended acco
 - Web icons use inline Ionicons paths. After adding icons, run `python3 scripts/web-icons.py` with FontTools installed. The preview script embeds heading and body fonts so protected previews remain legible even when asset requests fail.
 - If configured, a trusted HTTPS origin in EXPO_PUBLIC_BACKEND_URL handles confirmed scene uploads and unmatched requests when local AI is off. Check authentication, data retention and consent before enabling the server. This review ships without a cloud AI connection.
 - Photon receives submitted place names and an approximate center when used. The OpenStreetMap.de walking service receives route endpoints. External map apps receive the selected destination or route. The [OpenStreetMap](https://www.openstreetmap.org/copyright) demo services are for low-volume review. Live guidance runs only with the route visible. GPS cannot guarantee safe crossings or obstacle clearance.
-- Notifications depend on device settings. Alerts created by a previous profile may still fire. The family view summarizes this device. The wearable demonstration uses simulated values. Motion checks can miss a fall or raise a false alarm. The app cannot provide clinical monitoring or emergency dispatch.
+- Notifications depend on device settings. Alerts created by a previous profile may still fire. The family view summarizes this device. Reading history shows only user-entered measurements. Automatic device pairing is unavailable. Motion checks can miss a fall or raise a false alarm. The app cannot provide clinical monitoring or emergency dispatch.
 
 Before any field pilot, test VoiceOver and TalkBack, text scaling, denial and revocation of permissions, incoming calls, battery saver, screen lock, sensor and GPS loss, camera shutdown, notification delivery, account changes and loss of connectivity on real phones. Never make a test call to emergency services.

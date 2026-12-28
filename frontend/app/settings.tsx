@@ -171,7 +171,7 @@ export default function SettingsScreen() {
         </Card>
         <Row title="Family view" subtitle="Review information on this device" right={next}
           icon={<Ionicons name="people" size={22} color={colors.terraDeep} />} onPress={() => router.push("/family")} />
-        <Row title="Wearable demo" subtitle="Explore simulated readings" right={next}
+        <Row title="Reading history" subtitle="Review pulse and blood pressure entries" right={next}
           icon={<Ionicons name="watch" size={22} color={colors.terraDeep} />} onPress={() => router.push("/pair")} />
         {Platform.OS !== "web" && <Card style={styles.section}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

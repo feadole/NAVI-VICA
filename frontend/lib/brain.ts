@@ -60,9 +60,9 @@ type Exchange = { from: "me" | "vica"; text: string };
 const choose = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 const clock = (d:Date) => d.toLocaleTimeString(language().tts, { hour:"numeric", minute:"2-digit" });
 const screenLabels: Record<string,string> = {
-  "/navi-bi":"NAVI-BI. Say try a check-in, or choose a communication setup.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
+  "/navi-bi":"NAVI-BI. Choose a communication setup or open live captions.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
   "/read":"Reader", "/walk":"Walking directions", "/navigate":"Navigate", "/meds":"Medicines",
-  "/health":"Health", "/pair":"Wearable demo", "/sos":"Get help", "/detect":"Camera", "/distance":"Distance. Stay in place. Say measure distance.", "/setup":"Personalize",
+  "/health":"Health", "/pair":"Reading history", "/sos":"Get help", "/detect":"Camera", "/distance":"Distance. Stay in place. Say measure distance.", "/setup":"Personalize",
   "/care":"Personal care", "/safety":"Safety", "/communication":"Communication",
 };
 export function screenLabel(path:string) {
@@ -115,11 +115,11 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     return "Check-in set for " + minutes + (minutes === 1 ? " minute." : " minutes.")
       + " Keep VICA open. Say “I’m OK” to cancel. Nobody is contacted automatically.";
   }
-  if (/^(?:(?:start|use|enable|turn on) )?(?:communication|(?:live )?captions|quick speak|aac|speech to text|text to speech|show (?:a )?message|i (?:can.t|cannot) (?:hear|speak)|i am (?:deaf|hard of hearing))$/.test(c)) {
+  if (/^(?:(?:start|use|enable|turn on) )?(?:communication|(?:live )?captions(?: and messages)?|quick speak|aac|speech to text|text to speech|show (?:a )?message|i (?:can.t|cannot) (?:hear|speak)|i am (?:deaf|hard of hearing))$/.test(c)) {
     router.navigate("/communication");
     return "Communication. Follow speech with live captions, show a message in large text or choose a phrase to speak aloud.";
   }
-  if (/^(?:safety|safety tools|(?:start |set up |try )?(?:a )?(?:safety )?check[ -]?ins?|scam check(?:er)?|message checker|check (?:this|a|my) (?:suspicious )?(?:text|message)(?: for scams?)?|is this a scam)$/.test(c)) {
+  if (/^(?:safety|safety tools|(?:start |set |set up |try )?(?:a )?(?:safety )?check[ -]?ins?|scam check(?:er)?|message checker|check (?:this|a|my) (?:suspicious )?(?:text|message)(?: for scams?)?|is this a scam)$/.test(c)) {
     router.navigate("/safety");
     return "Safety. Choose a check-in or check a suspicious message.";
   }
@@ -181,7 +181,7 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   }
   if (/^(?:(?:please )?(?:open|show|go to|start|launch) )?(?:na[vy]i[ -]?(?:b|bi|bee|be|by)|navy bee|нави[ -]?би)$/.test(c)) {
     router.navigate("/navi-bi");
-    return "NAVI-BI. This is the phone preview of your flying companion. Say “try a check-in” or “list setups”.";
+    return "NAVI-BI. Open live captions and messages, set a check-in or review your medicines. Say “list setups” to hear communication options.";
   }
   if (/^(?:what is|who is|tell me about) navi[ -]?b(?:i|ee)?$/.test(c)) {
     return "NAVI-BI is a folding flying companion concept. VICA runs on the phone. Say open NAVI-BI to try its captions, voice and vibration.";
@@ -246,11 +246,19 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (/\b(medicines?|pills?|tablets?|alarms?|remind\w*|meds|i took it|taken)\b/.test(c)) {
     router.navigate("/meds"); return named(labels.tileAlarms,"Here are your medicines. You can say “remind me to take my vitamins at 8 AM”.");
   }
+  if (/^(?:(?:open|show|review|show me) )?(?:my )?(?:reading history|(?:pulse|health|blood pressure|vitals?) history|readings)$/.test(c)) {
+    router.navigate("/pair");
+    return "Here are the readings you entered on this device.";
+  }
+  if (/^(?:add|save|record|log) (?:a |my )?(?:new )?(?:(?:pulse|blood pressure) )?reading$/.test(c)) {
+    router.navigate("/health");
+    return "Enter the numbers from your device, then choose Save reading.";
+  }
   if (/\b(health|pulse|blood pressure|vitals)\b/.test(c)) { router.navigate("/health"); return "Here’s your health log."; }
   if (/\b(settings?|text size|language|contacts?)\b/.test(c)) { router.navigate("/settings"); return labels.tileSettings; }
   if (/^(?:open |show |let’s |let's )?(?:chat|conversation|keyboard|type)$/.test(c)) { router.navigate("/chat"); return labels.tileChat; }
   if (/^(?:open |show )?(?:family|family view|carer)$/.test(c)) { router.navigate("/family"); return "Here’s the family view on this phone."; }
-  if (/\b(bracelet|pair|wearable)\b/.test(c)) { router.navigate("/pair"); return "Opening the wearable demo."; }
+  if (/\b(bracelet|pair|wearable)\b/.test(c)) { router.navigate("/pair"); return "VICA can’t pair with a monitor. You can enter readings from your device or review previous entries here."; }
   if (/\b(all tools|show tools|what can you do|how do i use|how does this work|help$)\b/.test(c)) {
     router.navigate("/tools"); return "Try “read this”, “find a pharmacy”, “open chat” or “what medicines do I have?” Say “repeat” to hear that again.";
   }

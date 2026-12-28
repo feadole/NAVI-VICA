@@ -34,3 +34,13 @@ test("app packaging keeps old browser data available for verified import",()=>{
   assert.doesNotMatch(script,/localStorage\.clear|indexedDB\.deleteDatabase/);
   assert.match(script,/display: "standalone"/);
 });
+
+test("the public sign-in and companion screens have no project bylines",()=>{
+  for (const screen of ["index","navi-bi"]) {
+    const source=read("frontend/app/"+screen+".tsx");
+    assert.doesNotMatch(source,/styles\.credit|concept by|designed by|developed by|NAVI-VICA\s+\/\s+/i);
+  }
+  const history=read("frontend/app/pair.tsx");
+  assert.match(history,/item\.source === "manual"/);
+  assert.doesNotMatch(history,/72 bpm|120\/80 mmHg|Simulated reading/);
+});

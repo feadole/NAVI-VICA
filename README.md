@@ -1,6 +1,6 @@
 # NAVI-VICA
 
-Adole Faith designed NAVI-VICA for Deaf and hard-of-hearing people, people with disabilities, older adults and anyone managing a health condition. Use text, speech, captions and visual cues in a browser to communicate, read, get directions and manage daily care. The optional **NAVI-BI** experience shows how the proposed flying companion could present speech, captions and vibration in different combinations. It does not control hardware.
+NAVI-VICA is an assistive web app for Deaf and hard-of-hearing people, people with disabilities, older adults and anyone managing a health condition. Use text, speech, captions and visual cues in a browser to communicate, read, get directions and manage daily care. The optional **NAVI-BI** experience shows how the proposed flying companion could present speech, captions and vibration in different combinations. It does not control hardware.
 
 ## Try it on your phone
 

@@ -124,7 +124,7 @@ export default function HealthScreen() {
           {saved ? <Text accessibilityLiveRegion="polite" style={[type.bodyBold, { color: colors.greenDeep }]}>Reading added to your log.</Text> : null}
         </Card>
 
-        <Row title="Wearable demo" subtitle="Explore simulated readings"
+        <Row title="Reading history" subtitle="Review pulse and blood pressure entries"
           icon={<BraceletIcon color={colors.terraDeep} />} iconBg={colors.terraSoft}
           onPress={() => router.push("/pair")} right={<ChevronRightIcon color={colors.muted} />} />
         <Text style={type.sub}>

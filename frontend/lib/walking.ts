@@ -28,7 +28,7 @@ function point(coords: unknown): Point | null {
 async function request(url: string, signal: AbortSignal) {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (typeof navigator !== "undefined" && navigator.product === "ReactNative") {
-    headers["User-Agent"] = "NAVI-VICA/2.2 (https://github.com/feadole/NAVI-VICA)";
+    headers["User-Agent"] = "NAVI-VICA/2.7 (assistive walking directions)";
   }
   const response = await fetch(url, { headers, signal });
   if (!response.ok) throw new Error("Map service unavailable. Try again later or open Maps.");
