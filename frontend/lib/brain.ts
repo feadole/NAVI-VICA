@@ -60,7 +60,7 @@ type Exchange = { from: "me" | "vica"; text: string };
 const choose = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 const clock = (d:Date) => d.toLocaleTimeString(language().tts, { hour:"numeric", minute:"2-digit" });
 const screenLabels: Record<string,string> = {
-  "/navi-bi":"NAVI-BI. Choose a communication setup or open live captions.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
+  "/navi-bi":"NAVI-BI drone accessory settings.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
   "/read":"Reader", "/walk":"Walking directions", "/navigate":"Navigate", "/meds":"Medicines",
   "/health":"Health", "/pair":"Reading history", "/sos":"Get help", "/detect":"Camera", "/distance":"Distance. Stay in place. Say measure distance.", "/setup":"Personalize",
   "/care":"Personal care", "/safety":"Safety", "/communication":"Communication",
@@ -177,14 +177,14 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   }
   if (/(bigger|larger|smaller) (text|letters)|make (?:the )?text (bigger|smaller)/.test(c)) {
     setState({profile:{...profile,textScale:/smaller/.test(c) ? 1 : 1.3}});
-    return "I changed the text size on Home.";
+    return "I changed the text size on Home, in chat and in the menus.";
   }
-  if (/^(?:(?:please )?(?:open|show|go to|start|launch) )?(?:na[vy]i[ -]?(?:b|bi|bee|be|by)|navy bee|нави[ -]?би)$/.test(c)) {
+  if (/^(?:(?:please )?(?:open|show|go to|start|launch|pair|connect|connect to) )?(?:(?:my |the )?drone|na[vy]i[ -]?(?:b|bi|bee|be|by)|navy bee|нави[ -]?би)$/.test(c)) {
     router.navigate("/navi-bi");
-    return "NAVI-BI. Open live captions and messages, set a check-in or review your medicines. Say “list setups” to hear communication options.";
+    return "NAVI-BI accessory settings. Choose a camera input or connect a compatible display. Keep using VICA for all your tools.";
   }
   if (/^(?:what is|who is|tell me about) navi[ -]?b(?:i|ee)?$/.test(c)) {
-    return "NAVI-BI is a folding flying companion concept. VICA runs on the phone. Say open NAVI-BI to try its captions, voice and vibration.";
+    return "NAVI-BI is an optional folding drone accessory. VICA runs on your phone, with or without the drone.";
   }
   if (/^(?:sign (?:me )?(?:in|up|out)|log (?:me )?(?:in|out)|login|logout|my account|open account|(?:switch|change) (?:my |the )?(?:account|profile|user)s?|register|create (?:an |a new )?account)(?: for me)?$/.test(c)) {
     router.navigate("/account");
@@ -251,11 +251,17 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     return "Here are the readings you entered on this device.";
   }
   if (/^(?:add|save|record|log) (?:a |my )?(?:new )?(?:(?:pulse|blood pressure) )?reading$/.test(c)) {
-    router.navigate("/health");
+    router.navigate({pathname:"/health",params:{add:"1"}});
     return "Enter the numbers from your device, then choose Save reading.";
   }
   if (/\b(health|pulse|blood pressure|vitals)\b/.test(c)) { router.navigate("/health"); return "Here’s your health log."; }
-  if (/\b(settings?|text size|language|contacts?)\b/.test(c)) { router.navigate("/settings"); return labels.tileSettings; }
+  if (/\b(settings?|text size|languages?|contacts?)\b/.test(c)) {
+    const section = /\blanguages?\b/.test(c)?"language":/text size/.test(c)?"text":/\bcontacts?\b/.test(c)?"contacts":
+      /\bvoice\b/.test(c)?"voice":/\b(?:vibration|alerts?)\b/.test(c)?"alerts":"";
+    if(section) router.navigate({pathname:"/settings",params:{section}});
+    else router.navigate("/settings");
+    return labels.tileSettings;
+  }
   if (/^(?:open |show |let’s |let's )?(?:chat|conversation|keyboard|type)$/.test(c)) { router.navigate("/chat"); return labels.tileChat; }
   if (/^(?:open |show )?(?:family|family view|carer)$/.test(c)) { router.navigate("/family"); return "Here’s the family view on this phone."; }
   if (/\b(bracelet|pair|wearable)\b/.test(c)) { router.navigate("/pair"); return "VICA can’t pair with a monitor. You can enter readings from your device or review previous entries here."; }

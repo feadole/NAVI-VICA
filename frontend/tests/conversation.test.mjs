@@ -207,9 +207,9 @@ test("typed chat operates tools, app screens, personalization and safe navigatio
   for (const [command, page] of [
     ["hello there, I need help", "/sos"], ["help me read this", "/read"],
     ["read: Call Mom", "/read"], ["Hey Vica, can you take me to my settings page?", "/settings"],
-    ["open NAVI B", "/navi-bi"], ["Live captions and messages", "/communication"],
+    ["open NAVI B", "/navi-bi"], ["Connect my drone", "/navi-bi"], ["Live captions and messages", "/communication"],
     ["Set a check-in", "/safety"], ["My medicines", "/meds"],
-    ["Show my reading history", "/pair"], ["Add a reading", "/health"], ["Go home", "/home"], ["show me live captions", "/communication"],
+    ["Show my reading history", "/pair"], ["Add a reading", {pathname:"/health",params:{add:"1"}}], ["Go home", "/home"], ["show me live captions", "/communication"],
     ["Open my care organizer", "/care"], ["open care organiser", "/care"],
     ["Open communication", "/communication"], ["open personalize", "/setup"],
     ["go to quick speak", "/communication"], ["start a check-in", "/safety"],

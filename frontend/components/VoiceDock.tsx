@@ -57,9 +57,9 @@ export function VoiceDock() {
           </Pressable>
         </View>
       )}
-      {!keyboard && !wide && <View style={styles.row}>
+      {!keyboard && !wide && <View accessibilityRole="tablist" style={styles.row}>
         {dock.map(([url,label,fill,outline]) => {
-          if (url === "/mic") return (
+          if (url === "/mic") return path==="/home" ? null : (
             <View key={url} style={styles.micSlot}>
               <Pressable accessibilityRole="button" accessibilityLabel={action}
                 accessibilityHint="Starts a conversation. After each reply VICA listens again. Say stop listening to end."

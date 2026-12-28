@@ -259,7 +259,7 @@ export async function send(raw:string, byVoice = false) {
     const result = await handleUtterance(text,route,history);
     if (id !== request || !valid() || !foreground) return;
     if (result) speak(result, {
-      force: byVoice, silent: route === "/navi-bi" && getState().profile.companionVoice === false,
+      force: byVoice,
     });
   } catch {
     if (id === request && valid()) speak("I couldn’t finish that. Try again or say “all tools”.");

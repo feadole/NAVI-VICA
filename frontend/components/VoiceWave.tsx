@@ -40,12 +40,12 @@ export function VoiceWave({active,height}:{active:boolean;height:number}) {
         <Svg viewBox="0 0 400 144" width="100%" height={height} preserveAspectRatio="none">
           <Defs>
             <LinearGradient id={spectrum} x1="0%" y1="0%" x2="100%" y2="0%">
-              <Stop offset="0" stopColor="#4889F8" stopOpacity=".05"/>
-              <Stop offset=".2" stopColor="#458DFF"/>
-              <Stop offset=".43" stopColor="#6FACFC"/>
-              <Stop offset=".58" stopColor="#BBDBFF"/>
-              <Stop offset=".81" stopColor="#659EEB"/>
-              <Stop offset="1" stopColor="#487DC6" stopOpacity=".1"/>
+              <Stop offset="0" stopColor="#638FDE" stopOpacity=".05"/>
+              <Stop offset=".2" stopColor="#75A9EC"/>
+              <Stop offset=".43" stopColor="#93BDEB"/>
+              <Stop offset=".58" stopColor="#C2F0DC"/>
+              <Stop offset=".81" stopColor="#79CEBF"/>
+              <Stop offset="1" stopColor="#84BDBA" stopOpacity=".1"/>
             </LinearGradient>
           </Defs>
           {contours.map((d,i) => <Path key={i} d={d} stroke={"url(#"+spectrum+")"} strokeWidth={i%8===0?1.55:.92} fill="none" opacity={i%8===0?.96:.64} />)}

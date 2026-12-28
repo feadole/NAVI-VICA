@@ -93,3 +93,30 @@ test("network and provider failures are not treated as empty search results", as
   await assert.rejects(findPlaces("Station", start, signal), /unavailable/);
   await assert.rejects(getWalk(start, end, signal), /unavailable/);
 });
+
+test("nearby searches stay local and sort candidates by actual straight-line distance", async t => {
+  const fetch = stub(t, { features: [
+    { geometry: { coordinates: [0.2, 53] }, properties: { name: "Another town" } },
+    { geometry: { coordinates: to }, properties: { name: "Second" } },
+    { geometry: { coordinates: [-0.127, 51.5073] }, properties: { name: "First" } },
+  ] });
+  for (const search of ["nearest clinic", "Central Coffee near me"]) {
+    assert.deepEqual((await findPlaces(search, start, signal)).map(place => place.name), ["First", "Second"]);
+  }
+  assert.equal(new URL(fetch.mock.calls[0].arguments[0]).searchParams.get("osm_tag"), "amenity:clinic");
+  assert.equal(new URL(fetch.mock.calls[1].arguments[0]).searchParams.get("q"), "Central Coffee");
+  assert.equal((await findPlaces("Central Coffee", start, signal)).length, 3);
+});
+
+test("walking directions reject a route returned far from the chosen start or destination", async t => {
+  stub(t, sample());
+  const distant = { lat: 51.6, lon: -0.126 };
+  await assert.rejects(getWalk(start, distant, signal), /misses one of the selected places/);
+  await assert.rejects(getWalk(distant, end, signal), /misses one of the selected places/);
+});
+
+test("an invalid map service response gives accessible recovery guidance", async t => {
+  t.mock.method(globalThis, "fetch", async () => new Response("<html>Temporarily offline</html>"));
+  await assert.rejects(findPlaces("Museum", start, signal), /Try again or open Maps/);
+  await assert.rejects(getWalk(start, end, signal), /Try again or open Maps/);
+});

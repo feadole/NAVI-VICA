@@ -18,10 +18,11 @@ const config = authConfiguration(
   (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "").trim(),
 );
 export const authConfigured = !!config;
+export const smsConfigured = authConfigured && process.env.EXPO_PUBLIC_PHONE_AUTH === "sms";
 export const socialProviders = configuredProviders(process.env.EXPO_PUBLIC_AUTH_PROVIDERS ?? "google");
 
 export type Account = {
-  id: string; email: string; name: string;
+  id: string; email: string; name: string; phone?:string;
   vault?: { seal: (json: string) => Promise<string>; open: (sealed: string) => Promise<string> };
 };
 let account: Account | null = null;
@@ -48,8 +49,8 @@ function update(session: Session | null) {
   const user = session?.user;
   const name = user?.user_metadata?.full_name || user?.user_metadata?.name;
   const display = typeof name === "string" ? name.trim().slice(0, 60) : "";
-  if (user?.id === account?.id && user?.email === account?.email && display === (account?.name || "")) return;
-  account = user ? { id: user.id, email: user.email || "", name: display } : null;
+  if (user?.id === account?.id && (user?.email || "") === (account?.email || "") && user?.phone === account?.phone && display === (account?.name || "")) return;
+  account = user ? { id: user.id, email: user.email || "", phone:user.phone, name: display } : null;
   announce("");
 }
 
@@ -175,7 +176,7 @@ export async function deviceSignIn(mode: "signIn" | "signUp", email:string, pass
   announce("");
   // Verify the profile store is available before creating an account record.
   if (web) void localStorage.length;
-  const address = mode === "signIn" ? loginAddress(email) : email;
+  const address = loginAddress(email);
   const profile = await deviceAuth(mode,address,password,name);
   if (address !== email) profile.email = email.trim();
   if (request !== revision || account) return;
@@ -222,6 +223,27 @@ export async function emailAuth(mode: EmailAction, email: string, password: stri
   if (result.error) throw result.error;
   if (result.data.session) update(result.data.session);
   else announce("Check your email for a link. Open it here on the same device and browser.");
+}
+
+// Only the provider can create a connected session. Never send local passwords,
+// add a password fallback to SMS, or auto-enroll a user from the sign-in form.
+export async function requestPhoneCode(phone:string, creating:boolean, name:string) {
+  if (!client || !smsConfigured || !/^\+[1-9]\d{6,14}$/.test(phone)) throw new Error();
+  announce("");
+  const {error} = await client.auth.signInWithOtp({phone,options:{
+    channel:"sms", shouldCreateUser:creating,
+    ...(creating ? {data:{full_name:name.trim()}} : {}),
+  }});
+  if (error) throw error;
+}
+
+export async function verifyPhoneCode(phone:string,token:string) {
+  if (!client || !smsConfigured || !/^\d{6,10}$/.test(token)) throw new Error();
+  announce("");
+  const {data,error} = await client.auth.verifyOtp({phone,token,type:"sms"});
+  if (error) throw error;
+  if (!data.session) throw new Error();
+  update(data.session);
 }
 
 export async function socialAuth(provider: SocialProvider) {

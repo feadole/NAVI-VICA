@@ -30,8 +30,8 @@ export function RouteTrace({ path, step, position }: { path: Point[]; step: Poin
   return (
     <View style={{ backgroundColor: colors.terraFaintBg, borderRadius: 18, overflow: "hidden" }}>
       <Svg width="100%" height={158} viewBox="0 0 320 164" accessible={false}>
-        <Path d="M14 10V154M46 10V154M78 10V154M110 10V154M142 10V154M174 10V154M206 10V154M238 10V154M270 10V154M302 10V154M6 18H314M6 50H314M6 82H314M6 114H314M6 146H314" stroke="#204358" />
-        <Polyline points={points} stroke="#091F2C" strokeWidth={10} strokeLinejoin="round" fill="none" />
+        <Path d="M14 10V154M46 10V154M78 10V154M110 10V154M142 10V154M174 10V154M206 10V154M238 10V154M270 10V154M302 10V154M6 18H314M6 50H314M6 82H314M6 114H314M6 146H314" stroke="#C9D7D7" />
+        <Polyline points={points} stroke="#FFFFFF" strokeWidth={10} strokeLinejoin="round" fill="none" />
         <Polyline points={points} stroke={colors.terraDeep} strokeWidth={5} strokeLinejoin="round" fill="none" />
         <Circle {...project(path[0])} r={7} fill="white" stroke={colors.terraDeep} strokeWidth={4} />
         <Circle {...project(path[path.length - 1])} r={9} fill={colors.red} stroke="white" strokeWidth={3} />

@@ -1,8 +1,8 @@
-import React, { useState, useSyncExternalStore } from "react";
-import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Pressable, Switch } from "../components/Pressable";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { allowMotion } from "../lib/motion";
 import { canVibrate, cue } from "../lib/haptics";
@@ -12,7 +12,8 @@ import { captureProfile, getState, setState, subscribe, type Profile } from "../
 import { speak, useSpokenFeedback } from "../lib/speech";
 import { SpokenFeedback } from "../components/SpokenFeedback";
 import { endVoice } from "../lib/conversation";
-import { languages } from "../lib/languages";
+import { languages, language } from "../lib/languages";
+import { Disclosure } from "../components/Disclosure";
 import { OfflineChat } from "../components/OfflineChat";
 
 function Choices<T extends string | number>({ items, value, select, title }: {
@@ -32,11 +33,51 @@ function Choices<T extends string | number>({ items, value, select, title }: {
   );
 }
 
+// Keep the names in their native scripts while allowing searches in English.
+const english = typeof Intl !== "undefined" && Intl.DisplayNames ?
+  new Intl.DisplayNames("en",{type:"language"}) : undefined;
+const searchKey = (s:string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").trim();
+
+function SpeechLanguages({current,select}:{current:string; select:(code:string)=>void}) {
+  const [query, setQuery] = useState("");
+  const key = searchKey(query);
+  const matches = Object.entries(languages).filter(([code,pack]) =>
+    searchKey([code,pack.label,english?.of(code)].join(" ")).includes(key));
+  return <>
+    <Text style={type.sub}>Changes speech, common commands and shortcuts. Some screens stay in English. Voices depend on your device.</Text>
+    <TextInput value={query} onChangeText={setQuery} accessibilityLabel="Find a language"
+      placeholder="Find a language" placeholderTextColor={colors.muted} style={styles.search}
+      autoCorrect={false} autoCapitalize="none" returnKeyType="search" />
+    {matches.length===0 && <Text accessibilityLiveRegion="polite" style={type.body}>No match. Try another name or language code.</Text>}
+    {matches.map(([code,pack])=>{
+      const translated = english?.of(code);
+      const active = code===current;
+      return <Row key={code} title={pack.label} selected={active}
+        subtitle={translated!==pack.label?translated:undefined}
+        right={active?<Ionicons name="checkmark-circle" size={23} color={colors.cyan}/>:undefined}
+        onPress={()=>select(code)} />;
+    })}
+  </>;
+}
+
 export default function SettingsScreen() {
   const spoken = useSpokenFeedback();
   const { profile, contacts } = useSyncExternalStore(subscribe, getState);
   const [removeId, setRemoveId] = useState("");
-  const [picking, setPicking] = useState(false);
+  const { section: requested } = useLocalSearchParams<{section?:string}>();
+  const [section, setSection] = useState(requested || "");
+  const scroll = useRef<ScrollView>(null);
+  useEffect(()=>{
+    if (requested) {
+      setSection(requested);
+      router.setParams({section:undefined});
+    }
+  },[requested]);
+  const group = (name:string) => ({
+    scroll, open:section===name, onToggle:()=>{
+      setRemoveId(""); setSection(section===name?"":name);
+    }
+  });
   const [error, setError] = useState("");
   const change = (patch: Partial<Profile>) => setState(s => ({ profile: { ...s.profile, ...patch } }));
   const next = <Ionicons name="chevron-forward" color={colors.muted} size={19} />;
@@ -58,47 +99,35 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-      <ScreenHeader title="Settings" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
-      <ScrollView contentContainerStyle={styles.body}>
-        <Row title={profile.name || "Personalize Home"} subtitle="Edit name and favorite tool"
-          onPress={() => router.push("/setup")} right={next}
-          icon={<Ionicons name="person" size={22} color={colors.terraDeep} />} />
+      <ScreenHeader title={language().labels.tileSettings} onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Card style={styles.section}>
           <View style={styles.controlRow}><Text style={[type.bodyBold,{flex:1}]}>Spoken feedback</Text><SpokenFeedback/></View>
-          <Text style={type.body}>Speech off silences automatic replies, button names and spoken alerts. You can still choose Listen, Speak or Read aloud. This choice applies to every profile in this browser.</Text>
+          {!spoken && <Text style={type.sub}>Spoken alerts are off for all profiles here. Choose Listen to play a reply.</Text>}
         </Card>
-        <Row title="Live captions and messages" subtitle="Follow speech or show someone a message in large text"
+        <Disclosure title="Text size" icon="text-outline" {...group("text")}>
+          <Text style={type.sub}>Adjust text on Home and in the reader.</Text>
+          <Choices<number> title="Text size" value={profile.textScale}
+            items={[["Normal", 1], ["Large", 1.15], ["XL", 1.3]]}
+            select={textScale => change({ textScale })} />
+          <Text style={[type.bodyBold, { fontSize: 18 * profile.textScale, lineHeight: 30 }]}>Quick actions</Text>
+        </Disclosure>
+        <Disclosure title="Speech language" value={language().label} icon="chatbubble-outline" {...group("language")}>
+          <SpeechLanguages current={profile.language} select={code=>{
+            endVoice(); change({language:code}); setSection("");
+            scroll.current?.scrollTo({y:0,animated:false});
+            speak(languages[code].label,{force:true,private:true});
+          }}/>
+        </Disclosure>
+        <Row title="Live captions and messages" icon={<Ionicons name="chatbubbles-outline" size={22} color={colors.cyan}/>}
           onPress={()=>router.navigate("/communication")} right={next}/>
-        <Row title="Account" subtitle="Switch accounts or sign out" right={next} onPress={() => router.navigate("/account")} />
-        <Card style={styles.section}>
-          <SectionLabel>Button feedback</SectionLabel>
+        <Disclosure title="Voice and buttons" icon="volume-high-outline" {...group("voice")}>
+          {!spoken && <Text style={type.sub}>Turn on speech at the top of Settings to hear button names and replies.</Text>}
           <View style={styles.controlRow}>
             <Text style={[type.bodyBold,{flex:1}]}>Announce buttons</Text>
             <Switch accessibilityLabel="Announce buttons" disabled={!spoken} value={spoken && profile.announceButtons !== false}
               onValueChange={announceButtons=>{change({announceButtons}); if (announceButtons) speak("Announce buttons on.", {private:true,force:true});}} />
           </View>
-          <Text style={type.sub}>When speech is on, VICA can read controls as you press them. Native screen readers handle their own button feedback.</Text>
-          <View style={styles.controlRow}>
-            <Text style={[type.bodyBold,{flex:1}]}>Vibration</Text>
-            <Switch accessibilityLabel="Vibration" disabled={!canVibrate()} value={canVibrate() && profile.hapticFeedback !== false}
-              onValueChange={hapticFeedback=>change({hapticFeedback})} />
-          </View>
-          {canVibrate() ? <PillButton label="Test vibration" kind="soft" onPress={()=>{
-            const message = cue("warning",true) ? "Did you feel the warning pattern?" : "This device declined vibration.";
-            setTest(message); speak(message,{force:true,private:true});
-          }}/> : <Text style={type.sub}>Vibration is unavailable in this browser. Check the screen for alerts.</Text>}
-          {!!test && <Text style={type.sub}>{test}</Text>}
-          <View style={styles.controlRow}>
-            <Text style={[type.bodyBold,{flex:1}]}>Strong jolt alerts</Text>
-            <Switch accessibilityLabel="Strong jolt alerts" value={!!profile.impactAlerts} onValueChange={value=>motion(value,"impactAlerts")} />
-          </View>
-          <Text style={type.sub}>Uses phone motion while VICA is open. A sharp jolt can trigger a warning. A bump can be missed, and ordinary movement can trigger an alert.</Text>
-          {!!error && <Text accessibilityRole="alert" style={type.body}>{error}</Text>}
-        </Card>
-        <Card style={styles.section}>
-          <SectionLabel>Voice sessions</SectionLabel>
-          <Text style={type.body}>Tap the microphone once. VICA listens again after each reply, even after a quiet pause. Try “hello” or “I need help”. Say “stop listening” to finish.</Text>
-          <Text style={type.sub}>Your speech service may process audio online. Document text stays out of the chat. Open Account to enter sign-in details privately.</Text>
           <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
             <Text style={[type.bodyBold,{flex:1}]}>Read typed replies aloud</Text>
             <Switch accessibilityLabel="Read typed replies aloud" disabled={!spoken} value={spoken && profile.voiceReplies !== false} onValueChange={voiceReplies=>change({voiceReplies})}/>
@@ -117,34 +146,41 @@ export default function SettingsScreen() {
             </View>
             <Text style={type.sub}>Experimental. Start a new session while unlocked. Requires on-device recognition. While locked, say “Hey VICA” for the time or date. Background audio can be interrupted and uses battery. Say “stop listening” to end. A powered-off phone cannot listen.</Text>
           </>}
-        </Card>
-        <Card style={styles.section}>
-          <SectionLabel>Home and reader text size</SectionLabel>
-          <Choices<number> title="Text size" value={profile.textScale}
-            items={[["Normal", 1], ["Large", 1.15], ["XL", 1.3]]}
-            select={textScale => change({ textScale })} />
-          <Text style={[type.bodyBold, { fontSize: 18 * profile.textScale, lineHeight: 30 }]}>Quick actions</Text>
-        </Card>
-        <Card style={styles.section}>
           <SectionLabel>Voice speed</SectionLabel>
           <Choices<number> title="Voice speed" value={profile.voiceRate}
             items={[["Slower", .85], ["Normal", 1], ["Faster", 1.15]]}
             select={voiceRate => change({ voiceRate })} />
-          <SectionLabel>Speech language</SectionLabel>
-          <Row title={languages[profile.language]?.label || "English"} subtitle="Change speech language"
-            onPress={()=>setPicking(!picking)} right={next}/>
-          {picking && Object.entries(languages).map(([code,pack])=>
-            <Row key={code} title={pack.label} selected={profile.language===code} onPress={()=>{
-              endVoice(); change({language:code}); setPicking(false); speak(pack.labels.yes[0],{force:true});
-            }}/>)}
-          <Text style={type.sub}>Recognition and speech depend on installed voices. The home shortcuts and common commands use your selected language. Some tools and replies are in English.</Text>
           <PillButton kind="soft" height={52} label="Hear a sample"
             icon={<Ionicons name="volume-high" size={20} color={colors.cyan} />}
             onPress={() => speak(languages[profile.language]?.labels.yes[0] || "Hello, I’m VICA.",{intentional:true,force:true})} />
-        </Card>
-        <OfflineChat />
-        <Card style={styles.section}>
-          <SectionLabel>My people</SectionLabel>
+          <Text style={type.sub}>VICA listens again after each reply. Say “stop listening” to finish. Your speech service may process audio online.</Text>
+        </Disclosure>
+        <Disclosure title="Vibration and alerts" icon="notifications-outline" {...group("alerts")}>
+          <View style={styles.controlRow}>
+            <Text style={[type.bodyBold,{flex:1}]}>Vibration</Text>
+            <Switch accessibilityLabel="Vibration" disabled={!canVibrate()} value={canVibrate() && profile.hapticFeedback !== false}
+              onValueChange={hapticFeedback=>change({hapticFeedback})} />
+          </View>
+          {canVibrate() ? <PillButton label="Test vibration" kind="soft" onPress={()=>{
+            const message = cue("warning",true) ? "Did you feel the warning pattern?" : "This device declined vibration.";
+            setTest(message); speak(message,{force:true,private:true});
+          }}/> : <Text style={type.sub}>Vibration is unavailable in this browser. Check the screen for alerts.</Text>}
+          {!!test && <Text accessibilityLiveRegion="polite" style={type.sub}>{test}</Text>}
+          <View style={styles.controlRow}>
+            <Text style={[type.bodyBold,{flex:1}]}>Strong jolt alerts</Text>
+            <Switch accessibilityLabel="Strong jolt alerts" value={!!profile.impactAlerts} onValueChange={value=>motion(value,"impactAlerts")} />
+          </View>
+          <Text style={type.sub}>Uses phone motion while VICA is open. A sharp jolt can trigger a warning. A bump can be missed, and ordinary movement can trigger an alert.</Text>
+          {Platform.OS !== "web" && <>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={[type.bodyBold, { flex: 1 }]}>Motion check-ins</Text>
+              <Switch value={!!profile.fallDetectionEnabled} onValueChange={motion} accessibilityLabel="Motion check-ins" />
+            </View>
+            <Text style={type.sub}>While the app is open, a sudden jolt can bring up a check-in. This can miss falls or trigger by mistake. Nobody is contacted automatically.</Text>
+          </>}
+        </Disclosure>
+        {!!error && <Text accessibilityRole="alert" style={type.body}>{error}</Text>}
+        <Disclosure title="My people" icon="people" {...group("contacts")}>
           {contacts.length === 0 && <Text style={type.body}>Add a trusted contact for quick calls or texts from SOS.</Text>}
           {contacts.map(c => (
             <View key={c.id} style={{ gap: 8 }}>
@@ -168,19 +204,18 @@ export default function SettingsScreen() {
             </View>
           ))}
           <PillButton label="Open SOS contacts" height={52} kind="outline" onPress={() => router.push("/sos")} />
-        </Card>
-        <Row title="Family view" subtitle="Review information on this device" right={next}
-          icon={<Ionicons name="people" size={22} color={colors.terraDeep} />} onPress={() => router.push("/family")} />
-        <Row title="Reading history" subtitle="Review pulse and blood pressure entries" right={next}
-          icon={<Ionicons name="watch" size={22} color={colors.terraDeep} />} onPress={() => router.push("/pair")} />
-        {Platform.OS !== "web" && <Card style={styles.section}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={[type.bodyBold, { flex: 1 }]}>Motion check-ins</Text>
-            <Switch value={!!profile.fallDetectionEnabled} onValueChange={motion} accessibilityLabel="Motion check-ins" />
-          </View>
-          <Text style={type.sub}>While the app is open, a sudden jolt can bring up a check-in. This can miss falls or trigger by mistake. Nobody is contacted automatically.</Text>
-        </Card>}
-        <Text style={type.sub}>This device stores preferences, contacts, medicines and health entries. Anyone with access to this app can view them.</Text>
+        </Disclosure>
+        <Disclosure title="More options" icon="options-outline" value="Account, family and chat" {...group("account")}>
+          <Row title="Account" subtitle="Switch accounts or sign out" right={next} onPress={() => router.navigate("/account")} />
+          <Row title="Personalize Home" subtitle="Edit name and favorite tool"
+            onPress={() => router.push("/setup")} right={next} />
+          <Row title="Family view" subtitle="Review information on this device" right={next}
+            icon={<Ionicons name="people" size={22} color={colors.terraDeep} />} onPress={() => router.push("/family")} />
+          <Row title="Reading history" subtitle="Review pulse and blood pressure entries" right={next}
+            icon={<Ionicons name="watch" size={22} color={colors.terraDeep} />} onPress={() => router.push("/pair")} />
+          <Text style={type.sub}>This device stores preferences, contacts, medicines and health entries. Sign out after use on a shared device.</Text>
+          <OfflineChat />
+        </Disclosure>
       </ScrollView>
     </SafeAreaView>
   );
@@ -188,8 +223,9 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   controlRow:{flexDirection:"row",alignItems:"center",gap:10,minHeight:44},
-  body: { padding: space.screen, paddingTop: 6, gap: 14, paddingBottom: 36 },
-  section: { padding: 16, gap: 12 },
+  body: { padding: space.screen, paddingTop: 6, gap: 10, paddingBottom: 36 },
+  section: { paddingHorizontal: 14, paddingVertical:10, gap:8 },
+  search:{ ...type.body, paddingHorizontal:12, borderWidth:1, borderColor:colors.fieldBorder, borderRadius:12, minHeight:50 },
   choice: { flexGrow: 1, flexBasis: 64, minHeight: 50, borderRadius: 16, backgroundColor: colors.bg,
     borderWidth: 1, borderColor: colors.fieldBorder, alignItems: "center", justifyContent: "center" },
   checked: { backgroundColor: colors.terraFaintBg, borderWidth: 1.5, borderColor: colors.terra },

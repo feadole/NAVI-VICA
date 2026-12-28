@@ -16,6 +16,7 @@ export default function Chat() {
   const {thread,busy,draft} = useConversation();
   const {profile} = useSyncExternalStore(subscribe,getState);
   const spoken = useSpokenFeedback();
+  const messageText=[type.body,{fontSize:18*profile.textScale,lineHeight:27*profile.textScale}];
   const replies = spoken && profile.voiceReplies !== false;
   const [clear,setClear] = useState(false);
   const scroll = useRef<ScrollView>(null);
@@ -40,12 +41,12 @@ export default function Chat() {
       <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
         <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled"
           onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})}>
-          <Text style={[type.sub,{textAlign:"center"}]}>{spoken?"Type or speak to VICA.":"Automatic speech is off. Replies appear here."}</Text>
+
           {thread.map((m,i)=>m.from==="me" ? <View key={m.id} style={styles.mine}>
-            <Text selectable style={[type.body,{color:colors.white}]}>{m.text}</Text>
+            <Text selectable style={[messageText,{color:colors.white}]}>{m.text}</Text>
           </View> : <View key={m.id} style={styles.reply}>
             <View style={styles.from}><WaveMark size={20} color={colors.cyan}/><Text style={styles.accent}>VICA</Text></View>
-            <Text selectable style={type.body} accessibilityLiveRegion={replies?"none":"polite"}>{m.text}</Text>
+            <Text selectable style={messageText} accessibilityLiveRegion={replies?"none":"polite"}>{m.text}</Text>
             <View style={styles.from}>
               <Pressable accessibilityRole="button" accessibilityLabel={"Listen to reply "+(i+1)} style={styles.listen} onPress={()=>replay(m.text)}>
                 <Ionicons name="volume-high-outline" size={19} color={colors.cyan}/><Text style={styles.accent}>Listen</Text>
@@ -58,7 +59,7 @@ export default function Chat() {
           </View>)}
           {busy && <Text style={type.body} accessibilityLiveRegion="polite">One moment…</Text>}
           {!thread.some(m=>m.from==="me") && <View style={styles.options}>
-            {["Read this","Find a pharmacy","What can you do?","Let’s talk"].map(label=>
+            {["Read this","Find a pharmacy","All tools"].map(label=>
               <Pressable key={label} accessibilityRole="button" onPress={()=>send(label)} style={styles.chip}><Text style={type.bodyBold}>{label}</Text></Pressable>)}
           </View>}
         </ScrollView>
@@ -80,11 +81,11 @@ const styles=StyleSheet.create({
   confirm:{flexDirection:"row",alignItems:"center",paddingHorizontal:20,gap:12},
   from:{flexDirection:"row",alignItems:"center",gap:9},
   accent:{color:colors.cyan,fontFamily:font.bodyBold,fontSize:16},
-  reply:{alignSelf:"flex-start",backgroundColor:colors.card,borderWidth:1,borderColor:colors.cardBorder,borderRadius:15,borderBottomLeftRadius:6,maxWidth:"96%",paddingHorizontal:16,paddingTop:13,paddingBottom:5,gap:6},
+  reply:{alignSelf:"flex-start",maxWidth:"96%",paddingTop:10,paddingBottom:6,gap:8},
   mine:{alignSelf:"flex-end",maxWidth:"88%",backgroundColor:colors.terra,paddingHorizontal:16,paddingVertical:12,borderRadius:15,borderBottomRightRadius:6},
   listen:{flexDirection:"row",alignItems:"center",gap:6,minHeight:44,paddingRight:9},
   options:{gap:9,flexWrap:"wrap",flexDirection:"row"},
-  chip:{paddingHorizontal:14,paddingVertical:10,borderRadius:11,backgroundColor:colors.terraFaintBg,borderWidth:1,borderColor:colors.fieldBorder},
+  chip:{paddingHorizontal:14,paddingVertical:10,borderRadius:11,backgroundColor:colors.greenSoft,minHeight:46,justifyContent:"center"},
   bar:{flexDirection:"row",gap:10,alignItems:"center",paddingHorizontal:16,paddingVertical:12},
   input:{flex:1,minHeight:54,borderRadius:13,borderWidth:1,borderColor:colors.fieldBorder,paddingHorizontal:18,color:colors.ink,fontFamily:font.body,fontSize:18,backgroundColor:colors.card},
   send:{width:52,height:52,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:colors.cyan},

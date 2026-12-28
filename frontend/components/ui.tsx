@@ -1,14 +1,14 @@
-/* NAVI-VICA shared UI — the mockup's building blocks.
-   Cards, icon chips, pill buttons, toggles, section labels. */
-import React from "react";
+/* Shared controls and typography. */
+import React, { useSyncExternalStore } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   View, Text, StyleSheet, ViewStyle, TextStyle, StyleProp,
 } from "react-native";
+import { getState, subscribe } from "../lib/store";
 import { Pressable } from "./Pressable";
 import { colors, font, radius, type } from "../theme";
 
-/* ---------- layout ---------- */
+const useScale=()=>useSyncExternalStore(subscribe,()=>getState().profile.textScale || 1);
 
 export function Card({ children, style, border = true }: {
   children: React.ReactNode; style?: StyleProp<ViewStyle>; border?: boolean;
@@ -17,7 +17,7 @@ export function Card({ children, style, border = true }: {
     <View style={[{
       backgroundColor: colors.card,
       borderRadius: radius.card,
-      borderWidth: border ? 1.5 : 0,
+      borderWidth: border ? 1 : 0,
       borderColor: colors.cardBorder,
     }, style]}>
       {children}
@@ -25,27 +25,28 @@ export function Card({ children, style, border = true }: {
   );
 }
 
-/** A mockup list row: icon chip, title + subtitle, optional right element. */
+
 export function Row({ icon, iconBg, title, subtitle, right, onPress, style, selected }: {
   icon?: React.ReactNode; iconBg?: string; title: string; subtitle?: string;
   right?: React.ReactNode; onPress?: () => void; style?: StyleProp<ViewStyle>;
   selected?: boolean;
 }) {
+  const scale=useScale();
   const body = (
     <>
-      {icon ? <IconChip bg={iconBg ?? colors.terraFaintBg}>{icon}</IconChip> : null}
+      {icon ? <IconChip size={iconBg?38:26} bg={iconBg ?? "transparent"}>{icon}</IconChip> : null}
       <View style={{ flexGrow: 1, flexShrink: 1 }}>
-        <Text style={type.bodyBold}>{title}</Text>
-        {subtitle ? <Text style={type.sub}>{subtitle}</Text> : null}
+        <Text style={[type.bodyBold,{fontSize:17*scale,lineHeight:24*scale}]}>{title}</Text>
+        {subtitle ? <Text style={[type.sub,{fontSize:15*scale,lineHeight:21*scale}]}>{subtitle}</Text> : null}
       </View>
       {right}
     </>
   );
   const rowStyle: StyleProp<ViewStyle> = [{
     flexDirection: "row", alignItems: "center", gap: 12,
-    paddingVertical: 12, paddingHorizontal: 14,
+    paddingVertical: 12, paddingHorizontal: 14, minHeight:58,
     borderRadius: radius.chip, backgroundColor: colors.card,
-    borderWidth: selected ? 2 : 1.5,
+    borderWidth: selected ? 2 : 1,
     borderColor: selected ? colors.purple : colors.cardBorder,
   }, style];
   if (onPress) {
@@ -75,6 +76,7 @@ export function PillButton({ label, onPress, kind = "primary", icon, style, heig
   kind?: "primary" | "outline" | "green" | "red" | "soft" | "lockLight" | "lockGhost";
   icon?: React.ReactNode; style?: StyleProp<ViewStyle>; height?: number;
 }) {
+  const scale=useScale();
   const bg: Record<string, ViewStyle> = {
     primary: { backgroundColor: colors.terra },
     green: { backgroundColor: colors.green },
@@ -92,11 +94,11 @@ export function PillButton({ label, onPress, kind = "primary", icon, style, heig
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
       style={({ pressed }) => [{
-        minHeight: height, paddingVertical: 9, borderRadius: 13, flexDirection: "row", gap: 10,
+        minHeight: height, paddingVertical: 9, borderRadius: radius.pill, flexDirection: "row", gap: 10,
         alignItems: "center", justifyContent: "center", paddingHorizontal: 18,
       }, bg[kind], pressed && { opacity: 0.85 }, style]}>
       {icon}
-      <Text style={[type.button, fg[kind], { textAlign: "center", flexShrink: 1 }]}>{label}</Text>
+      <Text style={[type.button, fg[kind], { fontSize:18*scale, textAlign: "center", flexShrink: 1 }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -171,7 +173,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 10, paddingBottom: 8,
   },
   backChip: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: colors.terraFaintBg,
+    width: 44, height: 44, borderRadius: 12, backgroundColor: colors.terraFaintBg,
     alignItems: "center", justifyContent: "center",
   },
 });

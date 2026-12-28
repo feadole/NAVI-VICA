@@ -12,7 +12,7 @@ export default function Root({ children }: PropsWithChildren) {
           name="viewport"
           content="width=device-width, initial-scale=1, shrink-to-fit=no"
         />
-        <meta name="theme-color" content="#F4F7FC" />
+        <meta name="theme-color" content="#F7F6F1" />
         <meta name="description" content="Use text, speech or live captions for communication, reading, directions and daily care." />
         {/*
           Disable body scrolling on web to make ScrollView components work correctly.
@@ -23,6 +23,7 @@ export default function Root({ children }: PropsWithChildren) {
         <style
           dangerouslySetInnerHTML={{
             __html: `
+              :focus-visible { outline: 3px solid #197966 !important; outline-offset: -3px; box-shadow: inset 0 0 0 5px #fff; }
               body > div:first-child { position: fixed !important; top: 0; left: 0; right: 0; bottom: 0; }
               [role="tablist"] [role="tab"] * { overflow: visible !important; }
               [role="heading"], [role="heading"] * { overflow: visible !important; }

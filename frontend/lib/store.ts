@@ -10,6 +10,7 @@ export type Vitals = { pulse: number | null; sys: number | null; dia: number | n
 export type Profile = {
   care?: import("./care").CareData;
   phrases?: string[];
+  communicationLocale?: string;
   checkInAt?: number;
   name: string; conditions: string[]; language: string;
   textScale: number; voiceRate: number; setupDone: boolean;

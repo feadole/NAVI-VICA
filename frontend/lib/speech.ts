@@ -5,7 +5,7 @@ import { getState } from "./store";
 import { language } from "./languages";
 
 type Options = {
-  control?: boolean; rate?: number; onDone?: () => void; onError?: () => void; onStopped?: () => void;
+  control?: boolean; locale?: string; rate?: number; onDone?: () => void; onError?: () => void; onStopped?: () => void;
   // Explicit read-aloud and playback controls can override muted chat.
   // Only an explicit Listen, Read aloud or Speak action may bypass
   // the browser preference. A forced alert still has to work visually.
@@ -196,7 +196,7 @@ export function speak(text: string, options: Options = {}) {
         // so a stopped or timed-out turn cannot advance the next one.
         const u = new SpeechSynthesisUtterance(chunk);
         item.utterance = u;
-        u.lang = speechLanguage();
+        u.lang = options.locale || speechLanguage();
         u.rate = rate;
         u.onstart = started;
         u.onend = next;
@@ -208,7 +208,7 @@ export function speak(text: string, options: Options = {}) {
       }
       started();
       Speech.speak(chunk, {
-        rate, language: speechLanguage(),
+        rate, language: options.locale || speechLanguage(),
         onDone: next,
         onStopped: () => { if (current === item) finish("onStopped"); },
         onError: () => { if (current === item) finish("onError"); },

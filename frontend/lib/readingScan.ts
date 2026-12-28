@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { AppState, Keyboard, Platform } from "react-native";
 import { Camera, type CameraView } from "expo-camera";
+import type { Lens } from "../components/WebLens";
 import { randomUUID } from "expo-crypto";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { cacheDirectory, deleteAsync, writeAsStringAsync } from "expo-file-system/legacy";
@@ -40,6 +41,7 @@ function waitForForeground(signal: AbortSignal) {
 
 export function useReadingScan(onReady: (text: string) => void, report: (message: string) => void) {
   const camera = useRef<CameraView>(null);
+  const lens = useRef<Lens>(null);
   const current = useRef<AbortController | null>(null);
   const auto = useRef(false);
   const pickerOpen = useRef(false);
@@ -141,6 +143,13 @@ export function useReadingScan(onReady: (text: string) => void, report: (message
     const id = begin();
     if (!id) return;
     auto.current = automatic;
+    if (web) {
+      // WebLens requests only the chosen camera, avoiding a separate request
+      // for the phone's default camera before the actual scan.
+      setPhase("starting");
+      timer.current=setTimeout(()=>fail(id,cameraError),45000);
+      return;
+    }
     setPhase("permission");
     try {
       const permission = await Camera.requestCameraPermissionsAsync();
@@ -157,16 +166,16 @@ export function useReadingScan(onReady: (text: string) => void, report: (message
 
   async function capture() {
     const id = current.current;
-    if (!id || !camera.current || (phase !== "camera" && phase !== "starting")) return;
+    if (!id || (phase !== "camera" && phase !== "starting")) return;
     clearTimeout(timer.current);
     setCountdown(0);
     setPhase("capture");
     setReadingActive(true);
     timer.current = setTimeout(() => fail(id, "Camera timed out. Try again."), 12000);
     try {
-      const image = await camera.current.takePictureAsync({ quality: 0.94 });
-      if (!image?.uri) return fail(id, "I couldn’t take the photo. Try again.");
-      await extract(id, image.uri);
+      const uri = web ? lens.current?.frame() : (await camera.current?.takePictureAsync({ quality: 0.94 }))?.uri;
+      if (!uri) return fail(id, "I couldn’t take the photo. Try again.");
+      await extract(id, uri);
     } catch {
       fail(id, "I couldn’t take the photo. Try again.");
     }
@@ -192,9 +201,9 @@ export function useReadingScan(onReady: (text: string) => void, report: (message
     tick(3);
   }
 
-  function mountError() {
-    if (current.current) fail(current.current, cameraError);
+  function mountError(message = cameraError) {
+    if (current.current) fail(current.current, message);
   }
 
-  return { camera, phase, countdown, start, photo, fromCamera, capture, ready, mountError, close, pickerOpen };
+  return { camera, lens, phase, countdown, start, photo, fromCamera, capture, ready, mountError, close, pickerOpen };
 }

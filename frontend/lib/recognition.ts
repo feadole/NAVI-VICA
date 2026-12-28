@@ -23,7 +23,7 @@ type Observer = {
 
 // One active recognizer. A disposed turn can never submit its last partial
 // transcript, even if the OS delivers a late result after an interruption.
-export function listen(observer: Observer, localOnly = false) {
+export function listen(observer: Observer, localOnly = false, locale?:string) {
   const engine = createRecognizer();
   if (!engine) throw new Error("Speech unavailable");
   let alive = true;
@@ -79,7 +79,7 @@ export function listen(observer: Observer, localOnly = false) {
     // Missing permission/start callbacks should not leave "Connecting" stuck.
     timer = setTimeout(() => fail("start-timeout"), 12000);
     engine.start({
-      lang: speechLanguage(), interimResults: true, continuous: false,
+      lang: locale || speechLanguage(), interimResults: true, continuous: false,
       requiresOnDeviceRecognition: localOnly,
       contextualStrings: ["NAVI-VICA", "VICA", "Navi B", "NAVI-BI", "Hey VICA", "I need help"],
     });

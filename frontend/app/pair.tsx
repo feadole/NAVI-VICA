@@ -25,7 +25,7 @@ export default function ReadingHistory() {
       <ScreenHeader title="Reading history" onBack={()=>router.canGoBack()?router.back():router.replace("/health")} />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={type.body}>Readings you entered on this device, newest first. VICA doesn’t connect to a monitor or take measurements.</Text>
-        <PillButton label="Add a reading" onPress={()=>router.navigate("/health")}/>
+        <PillButton label="Add a reading" onPress={()=>router.navigate({pathname:"/health", params:{add:"1"}})}/>
         <View style={styles.filters}>
           {filters.map(name=>{
             const selected = name === filter;

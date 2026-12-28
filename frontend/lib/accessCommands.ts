@@ -9,7 +9,7 @@ export type AccessState = {
 };
 export const initialAccess: AccessState = {step:"welcome",creating:false,method:"email",name:"",email:""};
 export type AccessOptions = { available:boolean; enrolled:boolean; native:boolean; google:boolean };
-export type AccessTurn = { next:AccessState; reply:string; action?:"stop"|"verify"|"private"|"google" };
+export type AccessTurn = { next:AccessState; reply:string; action?:"stop"|"verify"|"private"|"google"|"phone" };
 
 function addressOf(raw:string) {
   return raw.toLowerCase().trim().replace(/^(?:(?:my )?e-?mail(?: address)?(?: is)?|it's|it is)\s+/,"")
@@ -44,12 +44,17 @@ export function accessCommand(state:AccessState, raw:string, options:AccessOptio
     return turn("If you’re in danger, use your phone’s Emergency SOS or call local emergency services now. I haven’t placed a call.");
   if (/^(?:forgot (?:my )?password|reset (?:my )?password)$/.test(words))
     return turn("Device passwords can’t be reset by email. Try your password manager or a device sign-in you’ve already set up.");
-  if (/\bgoogle\b/.test(words) && /\b(?:use|with|through|sign|log|continue|google login)\b/.test(words))
+  if (words==="google" || /\bgoogle\b/.test(words) && /\b(?:use|with|through|sign|log|continue|google login)\b/.test(words))
     return options.google ? turn("Opening Google sign-in.",initialAccess,"google")
       : turn("Google sign-in isn’t connected here. " + hint);
   if (/\b(?:repeat|say that again|what did you say)\b/.test(words)) return turn(repeat);
   const register = /\b(?:sign ?(?:me )?up|register|create (?:me )?(?:(?:a|an|my|a new|my new|new) )?(?:profile|account)|new (?:profile|account)|get started|set (?:me |it )?up|i'm new|i am new)\b/.test(words);
   const login = /\b(?:sign ?(?:me )?in|log ?(?:me )?(?:in|on)|open my (?:account|profile)|access my (?:account|profile)|unlock (?:my )?(?:account|profile))\b/.test(words);
+  if (/\b(?:phone(?: number)?|mobile(?: number)?|sms|text message)\b/.test(words) &&
+      (register || login || /^(?:(?:use|with|by|via|switch to) (?:my )?)?(?:mobile|phone|sms|text message)(?: number)?$/.test(words))) {
+    return turn("Choose a country code and enter your phone number. The microphone is off.",
+      {...initialAccess,name:state.name,creating:register||(!login&&state.creating),step:"password"},"phone");
+  }
   const email = /\b(?:by email|use (?:my |an? )?(?:e ?mail|password)|with (?:my |an? )?(?:e ?mail|password)|email (?:instead|login)|switch to email)\b/.test(words);
   const key = /\b(?:pass ?key|fingerprint|face id|biometrics|touch id)\b/.test(words);
   if (state.step === "verify" && yes.test(words)) return turn("Confirm your identity on this device.",{},"verify");

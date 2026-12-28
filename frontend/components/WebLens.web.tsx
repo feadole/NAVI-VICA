@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { Lens, LensProps } from "./WebLens";
+import { cameraConstraints, getCameraInput, matchesCamera } from "../lib/cameraInput";
 import { cropFrame } from "../lib/cameraVoice";
 
 const unavailable = "Camera unavailable. Close other camera apps, then try again.";
@@ -53,14 +54,14 @@ const WebLens = forwardRef<Lens, LensProps>(function WebLens({ zoom, onReady, on
     function interrupted() { fail("Camera stopped. Tap Start camera to reconnect."); }
     async function open() {
       if (!navigator.mediaDevices?.getUserMedia) return fail("Open the link in Safari or Chrome to use the camera.");
+      const selected=getCameraInput();
+      const missing="Selected camera unavailable. Reconnect it or choose the default camera in NAVI-BI.";
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1440 }, height: { ideal: 1080 } },
-        });
+        stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(selected));
         if (!alive) return end();
         const track = stream.getVideoTracks()[0];
         if (!track || track.readyState === "ended") return interrupted();
+        if (!matchesCamera(selected,track)) return fail(missing);
         track.addEventListener("ended", interrupted, { once: true });
         v.muted = true;
         v.playsInline = true;
@@ -70,7 +71,7 @@ const WebLens = forwardRef<Lens, LensProps>(function WebLens({ zoom, onReady, on
       } catch (error) {
         fail((error as Error).name === "NotAllowedError"
           ? "Allow camera access in website settings, then tap Start camera. On iPhone, try opening this link in Safari."
-          : unavailable);
+          : selected ? missing : unavailable);
       }
     }
     v.addEventListener("playing", checkFrame);

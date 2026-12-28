@@ -19,7 +19,7 @@ const icons = [192, 512].map(size => {
 copyFileSync("scripts/vercel.preview.json", join(root, "vercel.json"));
 writeFileSync(join(web, "manifest.webmanifest"), JSON.stringify({
   name: "NAVI-VICA", short_name: "NAVI-VICA", start_url: "/", scope: "/",
-  display: "standalone", background_color: "#F4F7FC", theme_color: "#F4F7FC", icons,
+  display: "standalone", background_color: "#F7F6F1", theme_color: "#F7F6F1", icons,
 }));
 
 // A protected preview may not serve separate font requests in an in-app browser.
@@ -36,9 +36,13 @@ const faces = [
 
 const html = readFileSync(join(web, "index.html"), "utf8").replace("</head>", `
     <style id="vica-fonts">${faces}</style>
+    <style>
+      :focus-visible { outline: 3px solid #197966 !important; outline-offset: -3px; box-shadow: inset 0 0 0 5px white; }
+      body { background: #F7F6F1; }
+    </style>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/install-192.png" />
-    <meta name="theme-color" content="#F4F7FC" />
+    <meta name="theme-color" content="#F7F6F1" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <script>

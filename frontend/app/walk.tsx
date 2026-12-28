@@ -6,12 +6,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable } from "../components/Pressable";
+import { Disclosure } from "../components/Disclosure";
 import { askingDistance, choiceIndex, guidanceSummary, range, routeDistance, sayDistance, startsGuidance } from "../lib/guidance";
 import { currentPosition, useGuidanceCommands, useWalkingGuide } from "../lib/guidanceSession";
 import { Card, Row, ScreenHeader, PillButton, SectionLabel } from "../components/ui";
 import { RouteTrace } from "../components/RouteTrace";
 import { colors, font, space, type } from "../theme";
-import { directionsBetween, takeWalkRequest } from "../lib/directions";
+import { directionsBetween, mapLink, takeWalkRequest } from "../lib/directions";
 import { findPlaces, getWalk, type Place, type Walk } from "../lib/walking";
 import { speak as say, stop } from "../lib/speech";
 
@@ -19,7 +20,7 @@ const speak = (text: string) => say(text, {force:true, private:true});
 
 const distance = (meters: number) => meters < 1000 ? Math.round(meters) + " m" : (meters / 1000).toFixed(1) + " km";
 const startPrompt = "Where will you start? Say use my location, or start at followed by an address. Online map providers will receive both places.";
-const guidanceNote = "Keep this screen open. GPS can be inaccurate. Check crossings and obstacles yourself.";
+const guidanceNote = "Keep this screen open. GPS can be inaccurate. Check crossings and obstacles.";
 const mapGap = (origin: Place, target: Place, walk: Walk) => {
   const offsetStart = range(origin, walk.path[0]);
   const offsetEnd = range(target, walk.path[walk.path.length - 1]);
@@ -38,6 +39,8 @@ export default function WalkScreen() {
   const [replanning, setReplanning] = useState(false);
   const priorPlaces = useRef<Place[]>([]);
   const [input, setInput] = useState("");
+  const [manualStart, setManualStart] = useState(false);
+  const [overview, setOverview] = useState(false);
   const [origin, setOrigin] = useState<Place>();
   const [target, setTarget] = useState<Place>();
   const [places, setPlaces] = useState<Place[]>([]);
@@ -67,6 +70,7 @@ export default function WalkScreen() {
 
   const show = useCallback((next: Stage) => {
     retry.current = null;
+    setOverview(false);
     setStage(next);
     setError("");
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -81,6 +85,10 @@ export default function WalkScreen() {
       return show("places");
     }
     if (stage !== "start") return show("start");
+    if (manualStart) {
+      setManualStart(false);
+      return show("start");
+    }
     if (replanning) {
       setReplanning(false);
       setPlaces(priorPlaces.current);
@@ -89,17 +97,17 @@ export default function WalkScreen() {
     }
     if (router.canGoBack()) router.back();
     else router.replace("/navigate");
-  }, [cancel, end, show, stage, replanning]);
+  }, [cancel, end, show, stage, replanning, manualStart]);
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (!current.current && stage === "start" && !replanning) return false;
+      if (!current.current && stage === "start" && !replanning && !manualStart) return false;
       if (current.current) cancel();
       else back();
       return true;
     });
     return () => sub.remove();
-  }, [back, cancel, stage, replanning]));
+  }, [back, cancel, stage, replanning, manualStart]));
 
   async function run(label: string, task: (signal: AbortSignal) => Promise<void>) {
     if (current.current) return;
@@ -107,13 +115,14 @@ export default function WalkScreen() {
     retry.current = () => { void run(label, task); };
     const controller = new AbortController();
     current.current = controller;
+    scroll.current?.scrollTo({ y: 0, animated: false });
     setBusy(label);
     speak(label);
     setError("");
     const timer = setTimeout(() => {
       if (current.current !== controller) return;
       cancel();
-      report("That took too long. Try again or open a map app from Navigate.");
+      report("That took too long. Try again or open a map app.");
     }, 22000);
     try {
       await task(controller.signal);
@@ -160,6 +169,7 @@ export default function WalkScreen() {
     priorPlaces.current = places;
     setReplanning(true);
     setInput("");
+    setManualStart(false);
     show("start");
   }
 
@@ -184,12 +194,19 @@ export default function WalkScreen() {
   }
 
   function locate() {
+    setManualStart(false);
     void run("Finding your location…", async signal => {
-      const fix = await currentPosition(signal);
-      if (signal.aborted) return;
-      if (fix.coords.accuracy == null || !(fix.coords.accuracy > 0 && fix.coords.accuracy <= 50) ||
-          !(Math.abs(Date.now() - fix.timestamp) <= 15000)) {
-        throw new Error("Couldn’t get a close enough location. Enter your starting point instead.");
+      let fix;
+      try {
+        fix = await currentPosition(signal);
+        if (signal.aborted) return;
+        if (fix.coords.accuracy == null || !(fix.coords.accuracy > 0 && fix.coords.accuracy <= 50) ||
+            !(Math.abs(Date.now() - fix.timestamp) <= 15000)) {
+          throw new Error("Couldn’t get a close enough location. Enter your starting point instead.");
+        }
+      } catch (reason) {
+        if (!signal.aborted) setManualStart(true);
+        throw reason;
       }
       setBusy(replanning ? "Planning your walk…" : "Finding destinations…");
       await fromHere({
@@ -222,14 +239,22 @@ export default function WalkScreen() {
   const step = walk?.steps[index];
   const gap = walk && target && origin ? mapGap(origin, target, walk) : "";
 
-  function handoff(voice = false) {
-    if (!origin || !target || !request) return;
+  async function handoff(voice = false) {
+    if (!request) return;
     pause(false);
-    const url = directionsBetween(request.provider, coords(origin), coords(target));
-    speak("Opening " + request.provider + ". Live guidance is off.");
-    // Speech events do not count as user gestures for browser popup rules.
-    if (voice && Platform.OS === "web") { window.location.assign(url); return; }
-    Linking.openURL(url).catch(() => report("Couldn’t open the map app. Try another provider in Navigate."));
+    try {
+      // Share a pair of pins only from the user's confirmed route. On failure,
+      // share just the search, never a partial start or previous GPS fix.
+      const url = stage === "route" && origin && target
+        ? directionsBetween(request.provider, coords(origin), coords(target))
+        : mapLink(request.provider, request.destination);
+      speak("Opening " + request.provider + ". Live guidance is off.");
+      // Speech events do not count as user gestures for browser popup rules.
+      if (voice && Platform.OS === "web") { window.location.assign(url); return; }
+      await Linking.openURL(url);
+    } catch {
+      report("Couldn’t open the map app. Try another provider in Navigate.");
+    }
   }
   const title = stage === "start" ? "Plan a walk" : stage === "route" ? "Walking route"
     : stage === "origins" ? "Choose a start" : "Choose a place";
@@ -239,6 +264,7 @@ export default function WalkScreen() {
 
   function follow() {
     if (!walk || session?.active) return;
+    setOverview(false);
     scroll.current?.scrollTo({ y: 0 });
     start(walk);
   }
@@ -246,6 +272,11 @@ export default function WalkScreen() {
   useGuidanceCommands(text => {
     if (!request) return false;
     if (/^(?:back|go back)$/i.test(text)) { back(); return true; }
+    if (!current.current && (stage === "route" || error) &&
+        (/^open (?:the )?maps?(?: app)?$/i.test(text) || text.toLowerCase() === "open " + request.provider.toLowerCase())) {
+      void handoff(true);
+      return true;
+    }
     const repeat = /^(?:repeat|read again|repeat that|say that again|repeat step|repeat directions|what can i say)$/i.test(text);
     if (error && retry.current && /^(?:retry|try again|search again)$/i.test(text)) {
       retry.current();
@@ -256,7 +287,12 @@ export default function WalkScreen() {
     } else if (stage === "start") {
       const at = text.match(/^(?:start (?:at|from)|starting (?:point|at)|from) (.+)$/i);
       if (/^(?:use my (?:current )?location|use gps|start here|from here)$/i.test(text)) locate();
-      else if (at) {
+      else if (/^(?:enter|type|set|change) (?:a |my |the )?(?:start(?:ing point)?|address)$/i.test(text)) {
+        setManualStart(true);
+        setError("");
+        speak("Say start at, then the address and city.");
+      } else if (at) {
+        setManualStart(true);
         setInput(at[1]);
         void run("Finding starting points…", signal => search(at[1], signal));
       } else if (repeat || startsGuidance(text) || askingDistance(text)) speak(startPrompt);
@@ -270,8 +306,12 @@ export default function WalkScreen() {
       else speak("There are " + places.length + " choices. Say repeat for the list.");
     } else if (walk) {
       const next = /^(?:next|next step|next turn|what(?:’s|'s| is) next)$/i.test(text);
-      if (/^open (?:the )?maps?(?: app)?$/i.test(text) || text.toLowerCase() === "open " + request.provider.toLowerCase()) {
-        handoff(true);
+      if (/^(?:open|show|close|hide) (?:the )?(?:route overview|route map|route details)$/i.test(text)) {
+        const open = /^(?:open|show)/i.test(text);
+        setOverview(open);
+        if (!open) scroll.current?.scrollTo({ y: 0 });
+        speak(open ? "Route overview. From " + origin?.name + " to " + target?.name + ", about " +
+          sayDistance(walk.distance) + ". Say open " + request.provider + " to share both points." : "Route overview closed.");
       } else if (startsGuidance(text) || (session && /^(?:resume|continue)$/i.test(text))) {
         if (session?.active) speak(session.message);
         else follow();
@@ -327,7 +367,8 @@ export default function WalkScreen() {
               </View>
             </View>}
             {!!error && <Text accessibilityRole="alert" style={[type.bodyBold, { color: colors.rose }]}>{error}</Text>}
-            {!!error && !!retry.current && !busy && <PillButton label="Try again" onPress={() => retry.current?.()} />}
+            {!!error && !!retry.current && !busy && !(stage === "start" && manualStart) &&
+              <PillButton label="Try again" onPress={() => retry.current?.()} />}
             {busy ? (
               <Card style={styles.card}>
                 <ActivityIndicator color={colors.terraDeep} size="large" />
@@ -337,16 +378,18 @@ export default function WalkScreen() {
             ) : stage === "start" ? (
               <>
                 <Text style={type.h3}>Where will you start?</Text>
-                <Text style={type.body}>Choose Use my location for a single GPS fix, or type a starting point below. You can also say “Start at” followed by an address.</Text>
-                <Text style={type.sub}>Photon looks up the places you enter. OpenStreetMap.de uses both points to plan your walk.</Text>
-                <PillButton label="Use my location" onPress={locate} />
-                <Card style={styles.card}>
-                  <SectionLabel>Or enter a starting point</SectionLabel>
-                  <TextInput accessibilityLabel="Starting point" value={input} onChangeText={setInput}
+                <Text style={type.sub}>Map providers receive both places. “Use my location” checks GPS once.</Text>
+                {!manualStart && <PillButton label="Use my location" onPress={locate} />}
+                {manualStart ? <Card style={styles.card}>
+                  <SectionLabel>Starting point</SectionLabel>
+                  <TextInput accessibilityLabel="Starting point" value={input}
+                    onChangeText={value => { setInput(value); setError(""); }}
                     placeholder="Landmark or address, city" placeholderTextColor={colors.muted} style={styles.field}
                     returnKeyType="search" onSubmitEditing={findStart} />
-                  <PillButton label="Find starting point" kind="outline" onPress={findStart} />
-                </Card>
+                  <PillButton label="Find starting point" onPress={findStart} />
+                  <PillButton label="Use my location" kind="soft" onPress={locate} />
+                </Card> : <PillButton label="Enter a starting point" kind="outline"
+                  onPress={() => { setManualStart(true); setError(""); }} />}
               </>
             ) : stage === "route" && walk && origin && target && step ? (
               <>
@@ -362,16 +405,13 @@ export default function WalkScreen() {
                       <PillButton label="Read directions aloud" kind="soft" height={50}
                         onPress={() => say(guidanceSummary(session), { force:true, private:true, intentional:true })} />
                     </Card>
-                    {session.progress && <RouteTrace path={walk.path} step={walk.steps[session.progress.next].point}
-                      position={session.progress.position} />}
-                    <Text style={type.sub}>{session.progress ? "Blue marks your position. Green marks the next step. " : ""}{guidanceNote}</Text>
+                    <Text style={type.sub}>{guidanceNote}</Text>
                   </>
                 ) : (
                   <>
                     {!!gap && <Text style={[type.bodyBold, {color:colors.amber}]}>{gap}</Text>}
                     <PillButton label="Start guidance" onPress={follow} />
-                    <Text style={type.body}>Follow turns on screen using GPS. {guidanceNote}</Text>
-                    <RouteTrace path={walk.path} step={step.point} />
+                    <Text style={type.sub}>{guidanceNote}</Text>
                     <Card style={styles.card}>
                       <SectionLabel>{`Step ${index + 1} of ${walk.steps.length}`}</SectionLabel>
                       <Text style={type.h3} accessibilityLiveRegion="polite">{step.instruction}</Text>
@@ -389,12 +429,18 @@ export default function WalkScreen() {
                   </>
                 )}
                 <PillButton label="Replan" kind="soft" onPress={replan} />
-                <PillButton label={"Open in " + request.provider} kind="outline" onPress={() => handoff()} />
+                <Disclosure title="Route overview" icon="navigate-outline" scroll={scroll}
+                  open={overview} onToggle={() => setOverview(!overview)}>
+                  <RouteTrace path={walk.path} step={session?.progress ? walk.steps[session.progress.next].point : step.point}
+                    position={session?.progress?.position} />
+                  <Text style={type.sub}>{session?.progress ? "Blue marks your position. Green marks the next step. " : ""}
+                    Opening {request.provider} shares the start and destination.</Text>
+                  <PillButton label={"Open in " + request.provider} kind="outline" onPress={() => handoff()} />
+                </Disclosure>
               </>
             ) : (
               <>
-                <Text style={type.body}>{stage === "origins" ? "Choose where your walk begins." : "Check the address before choosing your destination."}</Text>
-                <Text style={type.bodyBold}>Select a result or say “Choose” and its number.</Text>
+                <Text style={type.body}>Check the address, then select a result or say “Choose” and its number.</Text>
                 {places.map((place, i) => <Row key={i} title={place.name}
                   subtitle={[origin && stage === "places" ? distance(range(origin, place)) + " straight-line distance" : "", place.address].filter(Boolean).join(" · ")}
                   icon={<Text style={[type.bodyBold, { color: colors.terraDeep }]}>{i + 1}</Text>}
@@ -403,6 +449,10 @@ export default function WalkScreen() {
                 <PillButton label="Change starting point" kind="outline" onPress={() => show("start")} />
               </>
             )}
+            {!!error && stage !== "route" && !busy && <>
+              <Text style={type.sub}>Opening {request.provider} shares just the destination.</Text>
+              <PillButton label={"Open " + request.provider} kind="outline" onPress={() => handoff()} />
+            </>}
           </>
         )}
         <Pressable accessibilityRole="link" style={{ paddingVertical: 14 }}
@@ -416,7 +466,7 @@ export default function WalkScreen() {
 
 const styles = StyleSheet.create({
   sessionControls: { flexDirection:"row", gap:8, paddingHorizontal:space.screen, paddingBottom:6 },
-  body: { padding: space.screen, paddingTop: 8, gap: 14 },
+  body: { padding: space.screen, paddingTop: 8, gap: 14, maxWidth: 620, width: "100%", alignSelf: "center" },
   light: { color: colors.white },
   center: { textAlign: "center" },
   flex: { flex: 1, paddingHorizontal: 8 },

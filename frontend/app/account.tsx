@@ -19,6 +19,7 @@ export default function Account() {
   const name = profile.name || account?.name || "Your profile";
   if (!account) return null;
   const device = !!account.vault;
+  const identifier = account.email || (account.phone ? "+" + account.phone.replace(/^\+/,"") : "");
   async function leave(switching: boolean, discard = false) {
     if (locked.current) return;
     locked.current = true;
@@ -48,18 +49,18 @@ export default function Account() {
           </View>
           <View style={{flex:1,gap:3}}>
             <Text accessibilityRole="header" style={type.h3}>{name}</Text>
-            {account.email ? <Text selectable style={type.body}>{account.email}</Text> : <Text style={type.body}>Device sign-in</Text>}
+            {identifier ? <Text selectable style={type.body}>{identifier}</Text> : <Text style={type.body}>Device sign-in</Text>}
           </View>
         </View>
-        <Text style={type.sub}>{device ? "This account and its encrypted profile stay on this device." +
+        <Text style={type.sub}>{device ? "Only on this device. No email or SMS alerts." +
           (Platform.OS === "web" ? " Use the same browser and web address to sign in again." : " Sign in here to return to this profile.") :
-          "Your account is connected. Your preferences, contacts and health records stay on this device."}</Text>
+          "Signed in online. Your records stay on this device."}</Text>
       </Card>
-      <Row title="Personalize VICA" subtitle="Change your name and first shortcut" onPress={()=>router.navigate("/setup")}
+      <Row title="Personalize VICA" onPress={()=>router.navigate("/setup")}
         icon={<Ionicons name="options-outline" size={23} color={colors.cyan}/>} right={chevron}/>
-      <Row title="Accessibility settings" subtitle="Text size, captions, speech and vibration" right={chevron}
+      <Row title="Accessibility settings" right={chevron}
         icon={<Ionicons name="volume-high" size={23} color={colors.cyan}/>} onPress={()=>router.navigate("/settings")}/>
-      <Text style={type.body}>Switching accounts signs you out and clears the current conversation. Each person verifies their own identity.</Text>
+      <Text style={type.body}>Switching or signing out clears this conversation.</Text>
       {!!error && <Text style={[type.body,{color:colors.rose}]} accessibilityRole="alert">{error}</Text>}
       {busy ? <ActivityIndicator size="large" color={colors.cyan} /> : <>
         {error.startsWith("Some changes") ? <>

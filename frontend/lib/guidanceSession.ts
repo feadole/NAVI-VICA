@@ -4,6 +4,7 @@ import { useFocusEffect } from "expo-router";
 import * as Location from "expo-location";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { speak, stop } from "./speech";
+import { signalDisplay } from "./displaySignals";
 import { cue as vibrate } from "./haptics";
 import { cue, makeTracker, registerGuidance, type Progress } from "./guidance";
 import type { Walk } from "./walking";
@@ -27,8 +28,24 @@ export async function currentPosition(signal: AbortSignal): Promise<Sample> {
   if (Platform.OS === "web") {
     if (!navigator.geolocation) throw new Error("Location is unavailable. Enter a starting point instead.");
     return new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(resolve, () => reject(new Error(
-        "Location is unavailable. Check permissions or enter a starting point.")), browserOptions);
+      const cancel = () => reject(new Error("Location request cancelled."));
+      if (signal.aborted) return cancel();
+      signal.addEventListener("abort", cancel, { once: true });
+      const done = () => signal.removeEventListener("abort", cancel);
+      navigator.geolocation.getCurrentPosition(fix => {
+        done();
+        const { latitude, longitude } = fix.coords;
+        if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) ||
+            !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          reject(new Error("Location is unavailable. Enter a starting point instead."));
+          return;
+        }
+        resolve(fix);
+      }, error => {
+        done();
+        const reason = error?.code === 1 ? "Location access is off." : error?.code === 3 ? "GPS timed out." : "Location is unavailable.";
+        reject(new Error(reason + " Enter a starting point or check permissions."));
+      }, browserOptions);
     });
   }
   const permission = await Location.requestForegroundPermissionsAsync();
@@ -56,6 +73,7 @@ export function useWalkingGuide() {
   const pause = useCallback((announce = true) => {
     if (!release.current) return;
     clear();
+    signalDisplay("pause");
     setSession({ active: false, message: "Guidance paused. Location tracking is off." });
     if (announce) speak("Guidance paused. Location tracking is off.", { force:true, private:true });
     else stop();
@@ -98,6 +116,7 @@ export function useWalkingGuide() {
       if (!current()) return;
       clear();
       setSession({ active: false, message });
+      signalDisplay(arrived?"arrive":"pause");
       vibrate(arrived ? "arrival" : "warning");
       announce(message);
     }
@@ -111,6 +130,7 @@ export function useWalkingGuide() {
       lastSpokenAt = Date.now();
       if (progress) lastSpokenDistance = progress.along;
       if (key !== lastCue) vibrate(progress ? "turn" : "warning");
+      signalDisplay("attention");
       lastCue = key;
       announce(message);
     }

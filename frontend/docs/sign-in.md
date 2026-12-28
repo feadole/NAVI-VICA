@@ -8,9 +8,15 @@ On compatible HTTPS sites, web passkeys use platform verification, WebAuthn and 
 
 Use **My account → Switch account** to return to a blank sign-in form or choose **Sign out** at the end of a session. Switching clears the current conversation and pending tool requests. Switching also locks other active browser tabs using this device profile on the same web origin. Returning users unlock their own records. New accounts start separately. Where old browser records exist at this origin, **Import previous account** verifies the previous password and address or full phone number. Only unambiguous local profiles qualify. Choose a new password if the previous one was shorter than eight characters. The import leaves original storage in place and copies supported settings, contacts, care entries, reminder schedules and health history. It omits microphone and monitoring permissions, notification schedules, dose status and unverified guest records. Phone-only users can sign back in with their full number.
 
+## Phone and password controls
+
+Choose **Phone** in either account form, or type or say “Sign me up with my phone”. The country selector uses the browser locale when it includes a region. A manual selection takes precedence. The picker supports names and calling codes. The app checks and formats numbers with libphonenumber-js. Pasting a complete number with + can change the region. Check the displayed international number before continuing. Format validation cannot verify ownership.
+
+**Show** reveals a password until you choose **Hide**, switch methods, submit, leave the form or move focus away from the browser window. Use it where no one else can see your screen. The assistant does not read passwords or SMS codes. **More sign-in options** exposes alternative methods without crowding the form.
+
 ## Device accounts
 
-Device sign-in works without a cloud service. The address is a local identifier. It is never sent for verification. Use the same installation or the same browser profile and exact web origin on the next visit. Reloading the page or restarting the app requires verifying the profile again. Private browsing, uninstalling, clearing storage, eviction of site data or loss of the device can remove access to these accounts. **There is no password recovery or cross-device sync for a device account.**
+Device sign-in works without a cloud service. An email address or full international phone number is a local identifier. The phone lookup uses the same internal identifier as imported phone profiles. Device accounts do not send sign-in alerts. It is never sent for verification. Use the same installation or the same browser profile and exact web origin on the next visit. Reloading the page or restarting the app requires verifying the profile again. Private browsing, uninstalling, clearing storage, eviction of site data or loss of the device can remove access to these accounts. **There is no password recovery or cross-device sync for a device account.**
 
 The registry uses IndexedDB in a secure browser context or SecureStore on native devices. Each account stores a random data key and name inside an encrypted envelope. A salted password derivation uses PBKDF2-HMAC-SHA256 with 600,000 iterations. The app encrypts the envelope and profile records with AES-256-GCM using independent keys and fresh nonces. Unlocked keys stay in memory. A failed read blocks profile access to prevent overwriting records with an empty state. A failed save shows an error and offers a retry before leaving.
 
@@ -25,6 +31,7 @@ The web and native clients can use Supabase Auth. When configured, the app offer
    EXPO_PUBLIC_SUPABASE_URL=https://PROJECT_REF.supabase.co
    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
    EXPO_PUBLIC_AUTH_PROVIDERS=google
+   EXPO_PUBLIC_PHONE_AUTH=sms
    ```
 
    A legacy Supabase anon key can use EXPO_PUBLIC_SUPABASE_ANON_KEY instead. Leave both key variables empty to disable cloud sign-in. Use a blank EXPO_PUBLIC_AUTH_PROVIDERS for email only. Other supported provider names are apple, github and azure. Add only names enabled for this Supabase project.
@@ -32,7 +39,9 @@ The web and native clients can use Supabase Auth. When configured, the app offer
 2. In [Google Cloud](https://console.cloud.google.com/auth/clients), configure a web OAuth client with the exact callback shown by the [Supabase Google provider](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), usually `https://PROJECT_REF.supabase.co/auth/v1/callback`. Keep the OAuth client ID and secret in Supabase’s Google provider settings. Request only basic identity scopes. Use registered test users for Google apps in testing.
 3. In [Supabase redirect settings](https://supabase.com/docs/guides/auth/redirect-urls), allow `navi-vica:///account` for native builds and the exact trusted HTTPS origin plus `/account` for each browser deployment. Register the review and production addresses separately. The SDK can append a temporary `sb_flow_id` query parameter to identify a specific PKCE exchange. Avoid broad wildcard hosts.
 4. Enable email sign-up and confirmation. For a password-free return visit, existing users can request a one-time sign-in link. Open the link in the app or browser that initiated the request. Confirming an email elsewhere may require returning to the original device and signing in manually.
-5. Rebuild the native app and browser export after changing variables. Use a device build with the registered scheme for return links. Test account switching, cancellation, expired links, loss of connectivity, app restart and local sign-out. Do not test with personal medical information.
+5. For [SMS verification](https://supabase.com/docs/guides/auth/phone-login), enable the Supabase phone provider, require verification and configure an SMS sender, rate limits and regional delivery restrictions. Set `EXPO_PUBLIC_PHONE_AUTH=sms` only after a test phone works. Account creation sends the name and international number. Sign-in sets `shouldCreateUser` to false. Both use a private one-time code field. The device-only phone option stays available on the web when SMS is disabled. Supabase controls abuse limits. Configure anti-abuse controls before exposing this to public traffic.
+6. For a separate sign-in alert, [deploy the server-side queue and worker](../../supabase/README.md) on a dedicated project. Set up verified email and SMS senders there. Test delivery, wrong codes, rate limits and failure recovery with authorized test accounts. The connected app never has delivery secrets or the ability to specify arbitrary alert recipients.
+7. Rebuild the native app and browser export after changing variables. Use a device build with the registered scheme for return links. Test account switching, cancellation, expired links, loss of connectivity, app restart and local sign-out. Do not test with personal medical information.
 
 ## Security and access
 

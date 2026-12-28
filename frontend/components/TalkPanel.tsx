@@ -20,14 +20,14 @@ export function TalkPanel({active, label, hint, onPress, small, accessibilityLab
     </View>
     {width/fontScale >= 366 && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={width<400?68:86} height={52} viewBox="0 0 90 64">
-        {levels.map((h,i)=><Path key={i} d={"M"+(3+i*4.2)+" "+(32-h/2)+"v"+h} stroke={active?"#FFFFFF":"#9FCBFF"} strokeLinecap="round" strokeWidth="2.35"/>)}
+        {levels.map((h,i)=><Path key={i} d={"M"+(3+i*4.2)+" "+(32-h/2)+"v"+h} stroke={active?"#FFFFFF":"#ABD9D2"} strokeLinecap="round" strokeWidth="2.35"/>)}
       </Svg>
     </View>}
   </Pressable>;
 }
 const styles = StyleSheet.create({
-  panel:{flexDirection:"row",alignItems:"center",gap:13,paddingHorizontal:16,paddingVertical:14,backgroundColor:"#174F9E",borderRadius:16},
-  on:{backgroundColor:"#112E56"},
+  panel:{flexDirection:"row",alignItems:"center",gap:13,paddingHorizontal:16,paddingVertical:14,backgroundColor:colors.deep,borderRadius:16},
+  on:{backgroundColor:colors.sage},
   icon:{width:46,height:46,alignItems:"center",justifyContent:"center",borderRadius:24,backgroundColor:"#FFFFFF1D"},
   label:{fontFamily:font.headingMedium,color:colors.white,fontSize:20,lineHeight:26},
   hint:{fontFamily:font.body,color:"#DFEFFF",fontSize:15,lineHeight:20},

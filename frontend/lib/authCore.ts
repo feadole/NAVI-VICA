@@ -56,6 +56,10 @@ export function authError(error: unknown) {
     case "email_not_confirmed": return "Open the confirmation email first, then sign in.";
     case "invalid_credentials": return "Check your email and password or request a sign-in link.";
     case "weak_password": return "Try a longer password with a mix of letters, numbers and symbols.";
+    case "otp_expired": return "That code is incorrect or expired. Check it or request a new code.";
+    case "sms_send_failed": return "The text message couldn’t be sent. Check the number and try again.";
+    case "phone_provider_disabled": return "Text verification is unavailable. Try email instead.";
+    case "over_sms_send_rate_limit":
     case "over_request_rate_limit":
     case "over_email_send_rate_limit": return "Please wait before trying again.";
     case "user_already_exists": return "Try signing in or request a sign-in link.";

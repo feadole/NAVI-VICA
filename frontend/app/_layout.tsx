@@ -5,7 +5,7 @@ import { View, AppState, ActivityIndicator, Platform, StyleSheet, Text } from "r
 import { useWideWeb, WebNavigation } from "../components/WebNavigation";
 import { VoiceDock } from "../components/VoiceDock";
 import { mountConversation } from "../lib/conversation";
-import { speak, mountSpeechActivation, mountScreenReader } from "../lib/speech";
+import { onSpeech, speak, mountSpeechActivation, mountScreenReader } from "../lib/speech";
 import { initializeAuth, getAccount, subscribeAuth, signOut } from "../lib/auth";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFonts } from "expo-font";
@@ -15,6 +15,9 @@ import { AtkinsonHyperlegible_400Regular } from "@expo-google-fonts/atkinson-hyp
 import { AtkinsonHyperlegible_700Bold } from "@expo-google-fonts/atkinson-hyperlegible/700Bold";
 import { colors, type } from "../theme";
 import { resetTools } from "../lib/resetTools";
+import { disconnectAccessory } from "../lib/accessory";
+import { resetCameraInput } from "../lib/cameraInput";
+import { signalDisplay } from "../lib/displaySignals";
 import { PillButton } from "../components/ui";
 import { loadState, lockProfile, getSaveWarning, getState, subscribe, refreshMedicines } from "../lib/store";
 import { initAlarms, attachAlarmResponses } from "../lib/alarms";
@@ -77,6 +80,8 @@ export default function RootLayout() {
     let alive = true;
     setLoaded(null);
     setFailed(false);
+    disconnectAccessory();
+    resetCameraInput();
     resetTools();
     lockProfile();
     if (account) {
@@ -93,12 +98,28 @@ export default function RootLayout() {
   useEffect(() => {
     if (!booted) return;
     const reset = mountConversation();
+    const offDisplay = onSpeech(event=>{
+      if(!event.private && !event.control && event.text)signalDisplay("ready");
+    });
+    const hide=()=>{if(document.hidden)disconnectAccessory();};
+    if(Platform.OS==="web"){
+      document.addEventListener("visibilitychange",hide);
+      window.addEventListener("pagehide",disconnectAccessory);
+    }
     const timer = setInterval(refreshMedicines, 30000);
     const detach = Platform.OS === "web" ? undefined : attachAlarmResponses((medId) =>
       router.push({ pathname: "/alarm", params: { medId } }));
     const offAlert = onHealthAlert((kind) =>
       router.push({ pathname: "/pulse-alert", params: { kind } }));
-    return () => { clearInterval(timer); detach?.(); offAlert(); reset(); };
+    return () => {
+      offDisplay();
+      if(Platform.OS==="web"){
+        document.removeEventListener("visibilitychange",hide);
+        window.removeEventListener("pagehide",disconnectAccessory);
+      }
+      disconnectAccessory();
+      clearInterval(timer); detach?.(); offAlert(); reset();
+    };
   }, [booted, scope]);
 
   useEffect(() => {
@@ -128,6 +149,7 @@ export default function RootLayout() {
     <View style={[styles.canvas,wide && styles.desktop]}>
       <StatusBar style="dark" />
       {wide && <WebNavigation/>}
+      <View style={[styles.position,wide&&{alignItems:"center"}]}>
       <View style={[styles.frame, !booted && {maxWidth:"100%"}, wide && styles.wide]}>
         {!!impact && booted && <View style={{backgroundColor:colors.redFaint,padding:14,gap:10}}>
           <Text accessibilityRole="alert" style={[type.bodyBold,{color:colors.rose}]}>{impact}</Text>
@@ -171,14 +193,16 @@ export default function RootLayout() {
         {booted && <CheckIns key={"timer-"+scope}/>}
         {booted && <VoiceDock key={scope}/>}
       </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg },
-  canvas: { flex: 1, backgroundColor: "#E9EFF8", alignItems: "center" },
-  desktop:{flexDirection:"row",alignItems:"stretch",justifyContent:"center",backgroundColor:"#E6EDF7"},
-  wide:{maxWidth:900,paddingHorizontal:24,paddingVertical:16},
+  canvas: { flex: 1, backgroundColor: colors.bg, alignItems: "center" },
+  desktop:{flexDirection:"row",alignItems:"stretch",justifyContent:"center",backgroundColor:colors.bg},
+  position:{flex:1,minWidth:0,width:"100%",alignItems:"center"},
+  wide:{maxWidth:868,paddingHorizontal:28,paddingVertical:24},
   frame: { flex: 1, backgroundColor: colors.bg, width: "100%", maxWidth: 720 },
 });

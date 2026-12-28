@@ -10,7 +10,8 @@ import { endVoice, useConversation } from "../lib/conversation";
 import { allowSpeech, available, listen } from "../lib/recognition";
 import { isSpeaking, onSpeech, speak, stop } from "../lib/speech";
 import { getState, setState, subscribe } from "../lib/store";
-import { language } from "../lib/languages";
+import { CommunicationLanguage } from "../components/CommunicationLanguage";
+import { localeLabel } from "../lib/communicationLanguages";
 
 const states = {
   off: "Microphone off", starting: "Connecting…", ready: "Listening for captions",
@@ -67,7 +68,7 @@ function useCaptions() {
       } else if (code === "audio-capture") {
         fail("The microphone is busy. Close other recording apps and try again.");
       } else if (code === "language-not-supported") {
-        fail("Choose a supported speech language in Settings.");
+        fail("Try another caption language. Your device couldn’t recognize this one.");
       } else if (code === "no-speech" || code === "speech-timeout") {
         failures = 0;
         schedule(180);
@@ -91,7 +92,7 @@ function useCaptions() {
           final: display,
           interrupted(text) { display(text + "…"); },
           error(code) { if (token === generation) lost(code); },
-        });
+        }, false, getState().profile.communicationLocale);
         if (token === generation) release = close;
         else close();
       } catch { if (token === generation) lost("unavailable"); }
@@ -144,12 +145,15 @@ function useCaptions() {
 
 function Captions({ phase, notice, lines, partial, clear, toggle }: ReturnType<typeof useCaptions>) {
   const active = phase !== "off";
+  const locale=useSyncExternalStore(subscribe,()=>getState().profile.communicationLocale);
   const captions = useRef<ScrollView>(null);
   return (
     <Card style={styles.panel}>
       <SectionLabel>Live captions</SectionLabel>
-      <Text style={type.body}>Follow nearby speech in {language().label}. Captions replace voice commands until you stop or tap the main microphone.</Text>
-      <Text style={type.sub}>Ask before listening. Your speech service may process audio online. Captions can contain errors and clear when you leave.</Text>
+      {!active ? <>
+        <CommunicationLanguage locale={locale}/>
+        <Text style={type.sub}>Ask before listening. Speech may be processed online. Voice commands pause during captions.</Text>
+      </> : <Text style={type.sub}>{locale?localeLabel(locale)+" · ":""}Captions may have errors and clear when you leave.</Text>}
       {(active || lines.length > 0) && (
         <ScrollView ref={captions} style={styles.captionWindow} nestedScrollEnabled
           onContentSizeChange={() => captions.current?.scrollToEnd({ animated: false })}>
@@ -175,6 +179,7 @@ function QuickSpeak({ endCaptions }: { endCaptions: () => void }) {
   const [editing, setEditing] = useState<number>();
   const [feedback, setFeedback] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [showPhrases,setShowPhrases]=useState(false);
   const [display, setDisplay] = useState<{ value: string; draft: boolean } | null>(null);
   const playing = useRef(false);
   const field = useRef<TextInput>(null);
@@ -186,6 +191,7 @@ function QuickSpeak({ endCaptions }: { endCaptions: () => void }) {
       setFeedback("");
       setText("");
       setConfirm(false);
+      setShowPhrases(false);
       setEditing(undefined);
     }
     const sub = AppState.addEventListener("change", state => { if (state === "background") leave(); });
@@ -214,7 +220,7 @@ function QuickSpeak({ endCaptions }: { endCaptions: () => void }) {
     Keyboard.dismiss();
     setFeedback("");
     const finish = () => { playing.current = false; };
-    speak(message, { private: true, force: true, intentional: true, onDone: finish, onStopped: finish,
+    speak(message, { locale:profile.communicationLocale, private: true, force: true, intentional: true, onDone: finish, onStopped: finish,
       onError() { finish(); setFeedback("Audio didn’t play. Check the volume and speech settings."); } });
     playing.current = isSpeaking();
   }
@@ -244,7 +250,7 @@ function QuickSpeak({ endCaptions }: { endCaptions: () => void }) {
   return (
     <Card style={styles.panel}>
       <SectionLabel>Show or speak a message</SectionLabel>
-      <Text style={type.body}>Show large text in silence or choose Speak to play it aloud. Showing a message turns off the microphone.</Text>
+      <Text style={type.sub}>Show opens large text and turns off the microphone.</Text>
       <TextInput ref={field} accessibilityLabel="Message to show or speak" value={text} multiline
         autoComplete="off" autoCorrect={false} spellCheck={false}
         placeholder="Type a message" placeholderTextColor={colors.faint} style={styles.input}
@@ -260,14 +266,14 @@ function QuickSpeak({ endCaptions }: { endCaptions: () => void }) {
           <Text style={[type.button, { color: colors.terraDeep }]}>Speak</Text>
         </Pressable>
       </View>
-      <View style={styles.row}>
+      {(!!text || editing!==undefined) && <View style={styles.row}>
         {editing === undefined && !!text && <Pressable accessibilityRole="button" accessibilityLabel="Clear draft"
           spokenLabel={false} style={styles.edit} onPress={() => change()}>
           <Text style={[type.bodyBold, { color: colors.terraDeep }]}>Clear</Text>
         </Pressable>}
         <PillButton label={editing === undefined ? "Save phrase" : "Save changes"} kind="soft" height={48}
           onPress={() => save()} style={{ flexGrow: 1 }} />
-      </View>
+      </View>}
       {editing !== undefined && <>
         {confirm && <Text accessibilityLiveRegion="polite" style={type.body}>Remove this phrase?</Text>}
         <View style={styles.row}>
@@ -277,9 +283,13 @@ function QuickSpeak({ endCaptions }: { endCaptions: () => void }) {
         </View>
       </>}
       {!!feedback && <Text accessibilityLiveRegion="polite" style={type.bodyBold}>{feedback}</Text>}
-      {!!phrases.length && <SectionLabel>Quick speak</SectionLabel>}
-      {!!phrases.length && <Text style={type.body}>Tap a phrase to speak it, or tap Show for large text.</Text>}
-      {phrases.map((phrase, index) => (
+      {!!phrases.length && <Pressable accessibilityRole="button" accessibilityLabel="Saved phrases" style={styles.row}
+        accessibilityState={{expanded:showPhrases}} aria-expanded={showPhrases} onPress={()=>setShowPhrases(!showPhrases)}>
+        <Text style={[type.bodyBold,{color:colors.cyan,paddingVertical:13}]}>Saved phrases</Text>
+        <Ionicons name={showPhrases?"chevron-up":"chevron-down"} color={colors.cyan} size={18}/>
+      </Pressable>}
+      {!!phrases.length && showPhrases && <Text style={type.sub}>Tap a phrase to speak it or Show for large text.</Text>}
+      {showPhrases && phrases.map((phrase, index) => (
         <View key={index} style={[styles.phraseRow, compact && styles.compactRow]}>
           <Pressable accessibilityRole="button" accessibilityLabel={phrase} accessibilityHint="Speak aloud"
             style={({ pressed }) => [styles.phrase, compact && styles.fullWidth, pressed && { backgroundColor: colors.terraSoft }]}

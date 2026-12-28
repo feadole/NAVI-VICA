@@ -13,7 +13,20 @@ const categories = new Map([
   ["groceries", "shop:supermarket"], ["grocery store", "shop:supermarket"], ["supermarket", "shop:supermarket"],
   ["train station", "railway:station"], ["restaurant", "amenity:restaurant"], ["bank", "amenity:bank"],
   ["cafe", "amenity:cafe"], ["café", "amenity:cafe"], ["atm", "amenity:atm"], ["toilet", "amenity:toilets"],
+  ["drugstore", "amenity:pharmacy"], ["clinic", "amenity:clinic"], ["doctor", "amenity:doctors"],
+  ["bus station", "amenity:bus_station"], ["library", "amenity:library"], ["post office", "amenity:post_office"],
+  ["restroom", "amenity:toilets"], ["toilets", "amenity:toilets"], ["public toilet", "amenity:toilets"],
+  ["coffee shop", "amenity:cafe"], ["grocery", "shop:supermarket"], ["grocery shop", "shop:supermarket"],
+  ["supermarkets", "shop:supermarket"], ["restaurants", "amenity:restaurant"], ["hotel", "tourism:hotel"],
+  ["police station", "amenity:police"], ["parking", "amenity:parking"], ["gas station", "amenity:fuel"],
 ]);
+
+function metersBetween(a: Point, b: Point) {
+  const rad = Math.PI / 180;
+  const sinHalf = (degrees: number) => Math.sin(degrees * rad / 2) ** 2;
+  const h = sinHalf(b.lat - a.lat) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * sinHalf(b.lon - a.lon);
+  return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
 
 function valid(p: Point) {
   return Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lon) && Math.abs(p.lon) <= 180;
@@ -28,11 +41,12 @@ function point(coords: unknown): Point | null {
 async function request(url: string, signal: AbortSignal) {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (typeof navigator !== "undefined" && navigator.product === "ReactNative") {
-    headers["User-Agent"] = "NAVI-VICA/2.7 (assistive walking directions)";
+    headers["User-Agent"] = "NAVI-VICA/2.8 (assistive walking directions)";
   }
   const response = await fetch(url, { headers, signal });
   if (!response.ok) throw new Error("Map service unavailable. Try again later or open Maps.");
-  return response.json();
+  try { return await response.json(); }
+  catch { throw new Error("Couldn’t read the map response. Try again or open Maps."); }
 }
 
 const clean = (text: unknown): string => typeof text === "string" ? text.trim() : "";
@@ -66,7 +80,14 @@ export async function findPlaces(text: string, near: Point | undefined, signal: 
   const bias = near ? "&lat=" + near.lat.toFixed(4) + "&lon=" + near.lon.toFixed(4) : "";
   const result = await request("https://photon.komoot.io/" + search + "&limit=5&lang=en" + bias, signal);
   if (!Array.isArray(result?.features)) throw new Error("Couldn’t read these places. Try another search.");
-  return result.features.flatMap((f: Feature) => place(f, tag ? query : ""));
+  const places: Place[] = result.features.flatMap((f: Feature) => place(f, tag ? query : ""));
+  // Photon treats the coordinates of a named search as a preference. A
+  // "near me" request must not silently return another town or country.
+  if (near && (tag || query !== input)) {
+    return places.filter(p => metersBetween(near, p) <= 5000)
+      .sort((a, b) => metersBetween(near, a) - metersBetween(near, b)).slice(0, 5);
+  }
+  return places.slice(0, 5);
 }
 
 type Step = {
@@ -118,6 +139,11 @@ export async function getWalk(start: Point, end: Point, signal: AbortSignal): Pr
     if (!p) throw unavailable;
     return p;
   });
+  // Check the returned foot geometry independently of the requested snap
+  // radius. Allow one meter for rounding of the coordinates in the request.
+  if (metersBetween(path[0], start) > 101 || metersBetween(path[path.length - 1], end) > 101) {
+    throw new Error("The walking route misses one of the selected places. Try a nearby entrance or open Maps.");
+  }
   const steps = maneuvers.map((step: Step) => {
     const p = point(step?.maneuver?.location);
     if (!p || !clean(step.maneuver.type) || (step.mode && step.mode !== "walking") ||

@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { View, Text, TextInput, ScrollView, StyleSheet, Keyboard } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { colors, font, radius, space, type } from "../theme";
 import { Card, IconChip, PillButton, Row, ScreenHeader } from "../components/ui";
 import { HeartPulseIcon, GaugeIcon, BraceletIcon, ChevronRightIcon, PlusIcon } from "../components/icons";
+import { Disclosure } from "../components/Disclosure";
 import { getState, subscribe } from "../lib/store";
 import { latestReadings, readingTime, record } from "../lib/health";
 
@@ -28,6 +29,15 @@ function ReadingField({ label, hint, value, onChange }: {
 }
 
 export default function HealthScreen() {
+  const { add } = useLocalSearchParams<{add?:string}>();
+  const [section, setSection] = useState(add==="1"?"add":"");
+  const scroll = useRef<ScrollView>(null);
+  useEffect(()=>{
+    if (add==="1") {
+      setSection("add");
+      router.setParams({add:undefined});
+    }
+  },[add]);
   const [state, setAppState] = useState(getState);
   const [pulseIn, setPulseIn] = useState("");
   const [sysIn, setSysIn] = useState("");
@@ -51,6 +61,8 @@ export default function HealthScreen() {
     setError(message);
     if (!message) {
       setPulseIn(""); setSysIn(""); setDiaIn("");
+      setSection("");
+      scroll.current?.scrollTo({y:0,animated:false});
     }
   }
 
@@ -62,8 +74,8 @@ export default function HealthScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
-      <ScreenHeader title="My health" onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+      <ScreenHeader title="My health" onBack={() => router.canGoBack()?router.back():router.replace("/home")} />
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets>
         <Card style={styles.card}>
           <View style={styles.row}>
@@ -79,22 +91,6 @@ export default function HealthScreen() {
               <Text style={type.sub}>bpm</Text>
             </View>
           </View>
-          {pulses.length > 1 ? (
-            <View accessible accessibilityLabel={`Pulse readings from oldest to newest, ${pulses.join(", ")} beats per minute`}>
-              <View style={styles.bars}>
-                {pulses.map((value, i) => (
-                  <View key={i} style={{ alignItems: "center", flex: 1, gap: 5 }}>
-                    <Text style={type.sub}>{value}</Text>
-                    <View style={{
-                      backgroundColor: i === pulses.length - 1 ? colors.terra : colors.terraSoft,
-                      height: (value / highest) * 40, width: "100%", borderRadius: 6,
-                    }} />
-                  </View>
-                ))}
-              </View>
-              <Text style={[type.sub, { marginTop: 6 }]}>Last {pulses.length} entries, oldest first</Text>
-            </View>
-          ) : null}
           <View style={[styles.row, styles.divider]}>
             <IconChip bg={colors.purpleSoft} size={46}>
               <GaugeIcon size={25} color={colors.purple} />
@@ -110,8 +106,8 @@ export default function HealthScreen() {
           </View>
         </Card>
 
-        <Card style={styles.card}>
-          <Text style={type.h3} accessibilityRole="header">Add a reading</Text>
+        <Disclosure title="Add a reading" icon="add" scroll={scroll} open={section==="add"}
+          onToggle={()=>{setSaved(false);setSection(section==="add"?"":"add");}}>
           <Text style={type.sub}>Enter your pulse, blood pressure or both from your own device.</Text>
           <View style={styles.fields}>
             <ReadingField label="Pulse" hint="Pulse in beats per minute" value={pulseIn} onChange={edit(setPulseIn)} />
@@ -121,14 +117,30 @@ export default function HealthScreen() {
           {error ? <Text accessibilityRole="alert" style={[type.body, { color: colors.rose }]}>{error}</Text> : null}
           <PillButton label="Save reading" height={54} icon={<PlusIcon size={20} color={colors.white} />}
             onPress={saveReading} />
-          {saved ? <Text accessibilityLiveRegion="polite" style={[type.bodyBold, { color: colors.greenDeep }]}>Reading added to your log.</Text> : null}
-        </Card>
-
-        <Row title="Reading history" subtitle="Review pulse and blood pressure entries"
+        </Disclosure>
+        {saved ? <Text accessibilityLiveRegion="polite" style={[type.bodyBold, { color: colors.greenDeep }]}>Reading added to your log.</Text> : null}
+        <Row title="Reading history"
           icon={<BraceletIcon color={colors.terraDeep} />} iconBg={colors.terraSoft}
           onPress={() => router.push("/pair")} right={<ChevronRightIcon color={colors.muted} />} />
+        {pulses.length > 1 && <Disclosure title="Pulse trend" icon="pulse" scroll={scroll}
+          open={section==="trend"} onToggle={()=>setSection(section==="trend"?"":"trend")}>
+            <View accessible accessibilityLabel={`Pulse readings from oldest to newest, ${pulses.join(", ")} beats per minute`}>
+              <View style={styles.bars}>
+                {pulses.map((value, i) => (
+                  <View key={i} style={{ alignItems: "center", flex: 1, gap: 5 }}>
+                    <Text style={type.sub}>{value}</Text>
+                    <View style={{
+                      backgroundColor: i === pulses.length - 1 ? colors.terra : colors.terraSoft,
+                      height: (value / highest) * 40, width: "100%", borderRadius: 6,
+                    }} />
+                  </View>
+                ))}
+              </View>
+              <Text style={[type.sub, { marginTop: 6 }]}>Last {pulses.length} entries, oldest first</Text>
+            </View>
+        </Disclosure>}
         <Text style={type.sub}>
-          This log shows manual readings on this device. VICA cannot diagnose illness or monitor you between entries.
+          Manual entries only. VICA cannot diagnose illness or monitor you between readings.
         </Text>
         {state.vitalsLog.some(v => !v.source) ? (
           <Text style={type.sub}>Older entries are hidden because they may include simulated readings.</Text>

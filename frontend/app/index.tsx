@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet,
+  ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet,
   Text, TextInput, View, useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { PhoneField } from "../components/PhoneField";
+import { internationalPhone, regionForLocale, type Country } from "../lib/phone";
 import { Pressable } from "../components/Pressable";
 import { accessCommand, initialAccess, type AccessState } from "../lib/accessCommands";
 import { feedbackRequest } from "../lib/voiceCommands";
@@ -15,9 +17,9 @@ import { TalkPanel } from "../components/TalkPanel";
 import { WaveMark } from "../components/VoiceOrb";
 import { VoiceWave } from "../components/VoiceWave";
 import { colors, font, type } from "../theme";
-import { announceButtons, speak, setSpokenFeedback, useSpokenFeedback } from "../lib/speech";
+import { announceButtons, speak, setSpokenFeedback } from "../lib/speech";
 import {
-  authConfigured, deviceSignIn, passkeyAvailable, passkeyEnrolled, passkeyError, passkeySignIn, legacyAvailable, legacyError, importLegacy, emailAuth, getAccount, getAuthNotice, socialAuth, socialProviders, subscribeAuth,
+  authConfigured, smsConfigured, requestPhoneCode, verifyPhoneCode, deviceSignIn, passkeyAvailable, passkeyEnrolled, passkeyError, passkeySignIn, legacyAvailable, legacyError, importLegacy, emailAuth, getAccount, getAuthNotice, socialAuth, socialProviders, subscribeAuth,
 } from "../lib/auth";
 import { authError, providers, type SocialProvider } from "../lib/authCore";
 
@@ -28,9 +30,9 @@ const brandIcons = {
 function deviceError(error: unknown) {
   const code = error && typeof error === "object" && "code" in error ? error.code : "";
   if (code === "invalid_credentials") return Platform.OS === "web"
-    ? "Check your email and password. Use the same browser and web address where you created this account."
-    : "Check your email and password. Use the device where you created this account.";
-  if (code === "user_already_exists") return "An account with that email already exists here. Try signing in.";
+    ? "Check your sign-in details. Use the same browser and web address where you created this account."
+    : "Check your sign-in details. Use the device where you created this account.";
+  if (code === "user_already_exists") return "An account with those details already exists here. Try signing in.";
   if (code === "weak_password") return "Use at least eight characters for your password.";
   return Platform.OS === "web" ? "Couldn’t open device storage. Allow site storage and use a secure browser."
     : "Couldn’t open your account. Check that the device is unlocked and has free storage.";
@@ -38,11 +40,12 @@ function deviceError(error: unknown) {
 
 const web = Platform.OS==="web";
 const protection = web ? "passkey" : "biometrics";
-const greeting = "Type or speak to sign in or create an account. Live captions are available after sign-in.";
+const greeting = "Type, speak or choose an option below.";
+type Form = "assistant" | "email" | "phone" | "import";
 const instructions = "Type a message or choose Talk to VICA and allow the microphone. Try hello, sign me in, or create an account. Never say or send your password.";
 
 function Brand({inverse=false}:{inverse?:boolean}){
-  return <View style={styles.wordmark}><WaveMark size={30} color={inverse?"#B6D7FF":colors.cyan}/>
+  return <View style={styles.wordmark}><WaveMark size={30} color={inverse?"#BAE4E0":colors.cyan}/>
     <Text style={[styles.brand,inverse&&{color:"white"}]}>NAVI-VICA</Text></View>;
 }
 
@@ -50,12 +53,19 @@ export default function SignIn(){
   const {height,width,fontScale} = useWindowDimensions();
   const wide = web && width>=920 && height>=670 && fontScale<=1.4;
   const compact = height<735;
-  const spoken = useSpokenFeedback();
+
   const account = useSyncExternalStore(subscribeAuth,getAccount);
   const notice = useSyncExternalStore(subscribeAuth,getAuthNotice);
   const [capability,setCapability] = useState({available:false,enrolled:false});
   const [old] = useState(()=>legacyAvailable());
-  const [form,setForm] = useState<"assistant"|"email"|"import">("assistant");
+  const [form,setForm] = useState<Form>("assistant");
+  const [country,setCountry]=useState<Country|undefined>(()=>regionForLocale(Intl.DateTimeFormat().resolvedOptions().locale));
+  const [number,setNumber]=useState("");
+  const [challenge,setChallenge]=useState("");
+  const [code,setCode]=useState("");
+  const [retryAt,setRetryAt]=useState(0);
+  const [cooldown,setCooldown]=useState(false);
+  const [options,setOptions]=useState(false);
   const [flow,setFlow] = useState<AccessState>(initialAccess);
   const [reply,setReply] = useState("");
   const [error,setError] = useState("");
@@ -78,7 +88,25 @@ export default function SignIn(){
   const google = authConfigured && socialProviders.includes("google");
   const enrolled = capability.available && capability.enrolled;
   const canEnroll = capability.available && (web || !capability.enrolled);
-  const usePhone = web && device && !creating;
+  const phone = form==="phone";
+  const sms = phone && smsConfigured && !device;
+  const local = device || (phone && !sms);
+  const canUsePhone = smsConfigured || web;
+  const usePhone = importing || (!creating && !phone && web && local && old);
+  const codeEntry = sms && !!challenge;
+  const methodTitle = creating ? "Create account" : "Sign in";
+  useEffect(()=>{
+    // Returning to this tab or application must never expose an unmasked password.
+    const hide=()=>setVisible(false);
+    const sub=AppState.addEventListener("change",state=>{if(state!=="active")hide();});
+    if(web) window.addEventListener("blur",hide);
+    return ()=>{sub.remove();if(web)window.removeEventListener("blur",hide);};
+  },[]);
+  useEffect(()=>{
+    if(!retryAt)return;
+    const timeout=setTimeout(()=>setCooldown(false),Math.max(0,retryAt-Date.now()));
+    return ()=>clearTimeout(timeout);
+  },[retryAt]);
   useEffect(()=>{
     let current=true;
     Promise.all([passkeyAvailable(),passkeyEnrolled()]).then(([available,enrolled])=>{
@@ -95,20 +123,21 @@ export default function SignIn(){
     setError(text);
     speak(text,{force:true,private:true});
   }
-  function showForm(next:"assistant"|"email"|"import",state=initialAccess,resume=false){
+  function showForm(next:Form,state=initialAccess,resume=false){
     if(working.current)return;
     voice.end();
-    setFlow(state); setForm(next); setVisible(false); setHelp(false);
+    setFlow(state); setForm(next); setVisible(false); setHelp(false);setOptions(false);
+    setNumber("");setChallenge("");setCode("");
     setPassword(""); setNewPassword(""); setMessage(""); setError(""); setReply("");
     setContinueVoice(resume);
-    if(next==="import")setDevice(true);
+    if(next==="assistant"||next==="import")setDevice(!authConfigured||next==="import");
     scroll.current?.scrollTo({y:0,animated:false});
   }
   async function run(action:()=>Promise<void>,kind:"key"|"cloud"|"local"|"legacy",resume:boolean){
     if(working.current)return;
     working.current=true;
     voice.end();
-    setBusy(true);setError("");setPassword("");setNewPassword("");setVisible(false);
+    setBusy(true);setError("");setCode("");setPassword("");setNewPassword("");setVisible(false);
     Keyboard.dismiss();
     resumeVoiceAfterSignIn(resume);
     try {
@@ -144,6 +173,12 @@ export default function SignIn(){
     const resume=voice.active.current;
     if(turn.action==="verify"){verify(turn.next,resume);return;}
     if(turn.action==="google"){void run(()=>socialAuth("google"),"cloud",resume);return;}
+    if(turn.action==="phone"){
+      if(!canUsePhone){voice.say("Phone sign-in is unavailable here. Choose email.");return;}
+      showForm("phone",turn.next,resume);
+      speak(turn.reply,{force:true,private:true});
+      return;
+    }
     if(turn.action==="private"){
       showForm("email",turn.next,resume);
       setTimeout(()=>passwordField.current?.focus(),140);
@@ -152,10 +187,17 @@ export default function SignIn(){
     voice.say(turn.reply);
   }
   function submit(link=false){
-    const address=email.trim();
+    const address=phone?internationalPhone(number,country)?.number:email.trim();
+    if(codeEntry){
+      if(!/^\d{6,10}$/.test(code))return report("Enter the code from your text message.");
+      void run(()=>verifyPhoneCode(challenge,code),"cloud",continueVoice);
+      return;
+    }
     if(creating && !name.trim())return report("Enter the name you’d like VICA to use.");
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) && !(usePhone && /^\+?[\d ().-]{7,}$/.test(address)))
+    if(phone && !address)return report("Check the country code and phone number.");
+    if(!address || (!phone && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) && !(usePhone && /^\+?[\d ().-]{7,}$/.test(address))))
       return report(usePhone?"Enter a valid email address or phone number.":"Enter a valid email address.");
+    if(sms) {sendCode(address);return;}
     if(!link&&!password)return report("Enter your password.");
     if(creating && password.trim().length<8)return report("Use at least eight characters for your password.");
     if(importing){
@@ -164,14 +206,28 @@ export default function SignIn(){
       return;
     }
     const mode=creating?"signUp":"signIn";
-    void run(()=>device?deviceSignIn(mode,address,password,name.trim()):emailAuth(link?"link":mode,address,password,name.trim()),
-      device?"local":"cloud",continueVoice);
+    void run(()=>local?deviceSignIn(mode,address,password,name.trim()):emailAuth(link?"link":mode,address,password,name.trim()),
+      local?"local":"cloud",continueVoice);
   }
-  const actionTitle=importing?"Import previous account":creating?"Create account":"Sign in";
-  const formHelp=importing?"Verify your original web account on this browser. Your previous records will stay in place.":
-    creating?"Choose a display name and a private password.":"Use the details for this profile.";
+  function sendCode(address:string){
+    if(retryAt>Date.now())return report("Wait one minute before asking for another code.");
+    void run(async()=>{
+      await requestPhoneCode(address,creating,name);
+      setChallenge(address);setRetryAt(Date.now()+60_000);setCooldown(true);
+      scroll.current?.scrollTo({y:0,animated:false});
+      speak("Enter the code from your text message.",{private:true,force:true});
+    },"cloud",false);
+  }
+  const actionTitle=importing?"Import previous account":codeEntry?"Verify code":sms?"Send code":methodTitle;
+  const formHelp=importing?"Verify the original account in this browser.":
+    codeEntry?"Enter the code sent to the number ending in "+challenge.slice(-4)+".":
+    sms?"We’ll send a one-time code by text.":local?"This device only. No email or SMS alerts.":"Use your connected account.";
+  function chooseMethod(next:"email"|"phone"){
+    if(next===form)return;
+    showForm(next,{...initialAccess,creating,name,step:"password"},continueVoice);
+  }
   function listenHelp(){
-    voice.say(assistant?(reply||instructions):formHelp+" The microphone is off while you enter your password.",true);
+    voice.say(assistant?(reply||instructions):formHelp+" The microphone is off for private entry.",true);
   }
   function field(key:"name"|"email",title:string,placeholder:string){
     return <View style={styles.group}>
@@ -184,8 +240,8 @@ export default function SignIn(){
         returnKeyType="next" style={[styles.field,styles.input,{flex:undefined}]} placeholder={placeholder} placeholderTextColor={colors.faint}/>
     </View>;
   }
-  const providerButtons=authConfigured && !device && socialProviders.map(provider=>
-    <Pressable key={provider} accessibilityRole="button" onPress={()=>void run(()=>socialAuth(provider),"cloud",voice.active.current)}
+  const providerButtons=authConfigured && socialProviders.map(provider=>
+    <Pressable key={provider} accessibilityRole="button" accessibilityLabel={"Continue with "+providers[provider]} onPress={()=>void run(()=>socialAuth(provider),"cloud",voice.active.current)}
       style={styles.outline}><Ionicons name={brandIcons[provider]} size={21} color={colors.ink}/>
       <Text style={type.bodyBold}>Continue with {providers[provider]}</Text></Pressable>);
   if(account)return <View style={styles.loading}><ActivityIndicator color={colors.cyan} size="large"/>
@@ -198,7 +254,7 @@ export default function SignIn(){
       <View style={styles.sideBody}>
         <View style={styles.sideContent}>
           <Text style={styles.sideTitle}>Everyday support,{"\n"}your way.</Text>
-          <Text style={styles.sideCopy}>Follow a conversation with live captions, read a letter, find a route or manage your care.</Text>
+
         </View>
         <VoiceWave height={Math.min(190,height*.21)} active={voice.enabled}/>
       </View>
@@ -218,17 +274,18 @@ export default function SignIn(){
             <View style={{gap:9}}>
               <View style={{flexDirection:"row",gap:8,alignItems:"center",justifyContent:"space-between"}}>
               <Text style={[type.h1,{flex:1,letterSpacing:-.75,fontSize:width<366?27:32}]} accessibilityRole="header">
-                {assistant?"Hello, I’m VICA.":actionTitle}
+                {assistant?"Hello, I’m VICA.":codeEntry?"Check your texts":importing?actionTitle:methodTitle}
               </Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Listen to sign-in instructions" onPress={listenHelp}
                 spokenLabel={false} disabled={busy} style={styles.listen}>
                 <Ionicons name="volume-high-outline" color={colors.cyan} size={23}/>
               </Pressable>
               </View>
-              <Text style={styles.lead} accessibilityLiveRegion="polite">{reply || notice || (assistant?greeting:formHelp)}</Text>
+              <Text style={styles.lead} accessibilityLiveRegion="polite">{assistant ? reply || notice || greeting : formHelp}</Text>
+              {!assistant && !!notice && !reply && <Text style={type.bodyBold} accessibilityLiveRegion="polite">{notice}</Text>}
             </View>
             {busy ? <View style={styles.loading}><ActivityIndicator color={colors.cyan} size="large"/>
-              <Text style={type.body} accessibilityLiveRegion="polite">{verifying?"Waiting for your device…":creating?"Creating account…":"Signing in…"}</Text>
+              <Text style={type.body} accessibilityLiveRegion="polite">{verifying?"Waiting for your device…":sms?"Checking…":creating?"Creating account…":"Signing in…"}</Text>
             </View> : assistant ? <>
               <View style={{gap:12}}>
                 <View style={[styles.field,{paddingLeft:15,gap:7}]}>
@@ -246,7 +303,7 @@ export default function SignIn(){
                   hint={voice.phase==="listening"?"Listening…":voice.phase==="connecting"?"Starting microphone…":voice.phase==="speaking"?"VICA is speaking":"Tap to start"}
                   onPress={()=>{if(voice.enabled){voice.end();voice.say("Microphone off. You can keep typing.");}
                     else {setError("");setReply(step==="welcome"?"Try “hello”, “sign me in” or “create an account”.":reply);void voice.start();}}}/>
-                {!spoken && <Text style={type.sub} accessibilityLiveRegion="polite">Automatic speech and spoken alerts are off. Choose the speaker for audio instructions.</Text>}
+
                 {!!voice.audioProblem && <Text style={type.sub}>{voice.audioProblem}</Text>}
                 {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
                 {checking && <View style={styles.confirm}>
@@ -256,7 +313,7 @@ export default function SignIn(){
                 {verifying && <Pressable style={styles.primary} accessibilityRole="button" onPress={()=>verify(flow,continueVoice||voice.active.current)}>
                   <Text style={type.button}>Try {protection} again</Text></Pressable>}
               </View>
-              <View style={styles.divider}><View style={styles.rule}/><Text style={styles.dividerLabel}>Account options</Text><View style={styles.rule}/></View>
+
               <View style={styles.choices}>
                 {enrolled&&<Pressable style={styles.choice} accessibilityRole="button" onPress={()=>verify({...initialAccess,method:"device"})}>
                   <Ionicons name="finger-print-outline" size={22} color={colors.cyan}/><Text style={styles.choiceLabel}>Sign in with {protection}</Text>
@@ -265,22 +322,45 @@ export default function SignIn(){
                   style={({pressed})=>[styles.choice,(create||enrolled)&&styles.separated,pressed&&{backgroundColor:colors.terraFaintBg}]}
                   onPress={()=>showForm("email",{...initialAccess,creating:create,step:"password"})}>
                   <Ionicons name={create?"person-add-outline":"log-in-outline"} size={22} color={colors.cyan}/>
-                  <Text style={styles.choiceLabel}>{create?"Create account":enrolled?"Sign in with email":"Sign in"}</Text>
+                  <Text style={styles.choiceLabel}>{create?"Create account":"Sign in"}</Text>
                   <Ionicons name="chevron-forward" size={18} color={colors.muted}/>
                 </Pressable>)}
               </View>
               {providerButtons}
               {old&&<Pressable style={styles.linkButton} accessibilityRole="button" onPress={()=>showForm("import")}>
                 <Text style={styles.link}>Import previous account</Text></Pressable>}
-            </> : <>
-              {creating&&field("name","Your name","What should I call you?")}
-              {creating && canEnroll&&<Pressable accessibilityRole="button" style={styles.outline}
-                onPress={()=>name.trim()?verify({...flow,method:"device"}):report("Enter the name you’d like me to use first.")}>
-                <Ionicons name="finger-print-outline" size={22} color={colors.cyan}/>
-                <Text style={styles.link}>Create with {protection}</Text></Pressable>}
-              {creating && canEnroll&&<Text style={styles.dividerLabel}>Or use email and password</Text>}
-              {field("email",usePhone?"Email or phone number":"Email address","you@example.com")}
+            </> : codeEntry ? <>
               <View style={styles.group}>
+                <Text style={type.bodyBold}>Verification code</Text>
+                <TextInput value={code} onChangeText={v=>{setError("");setCode(v.replace(/\D/g,"").slice(0,10));}}
+                  style={[styles.field,styles.input,{flex:undefined}]} accessibilityLabel="Verification code" autoComplete="one-time-code"
+                  keyboardType="number-pad" returnKeyType="go" onSubmitEditing={()=>submit()} autoCorrect={false} autoFocus/>
+              </View>
+              {!!error&&<Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+              <Pressable accessibilityRole="button" onPress={()=>submit()} style={styles.primary}>
+                <Text style={type.button}>Verify code</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={()=>{setChallenge("");setCode("");setError("");}} style={styles.linkButton}>
+                <Text style={styles.link}>Change number</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={()=>sendCode(challenge)} disabled={cooldown} style={styles.linkButton}>
+                <Text style={[styles.link,cooldown&&{color:colors.muted}]}>{cooldown?"Resend available in a minute":"Resend code"}</Text>
+              </Pressable>
+            </> : <>
+              {!importing && canUsePhone && <View style={styles.methods}>
+                {(["email","phone"] as const).map(method=>
+                  <Pressable key={method} accessibilityRole="button" accessibilityState={{selected:method===form}}
+                    accessibilityLabel={method==="email"?"Email":"Phone"} onPress={()=>chooseMethod(method)}
+                    style={[styles.method,method===form&&styles.selected]}>
+                    <Text style={[styles.link,method===form&&{color:colors.white}]}>{method==="email"?"Email":"Phone"}</Text>
+                  </Pressable>)}
+              </View>}
+              {creating&&field("name","Your name","What should I call you?")}
+              {phone?<PhoneField country={country} value={number}
+                change={(value,region)=>{setNumber(value);setCountry(region);setError("");}}
+                submit={()=>{if(!sms)passwordField.current?.focus();}}/>:
+                field("email",usePhone?"Email or phone number":"Email address","you@example.com")}
+              {!sms && <View style={styles.group}>
                 <Text style={type.bodyBold}>Password</Text>
                 <View style={styles.field}>
                   <TextInput ref={passwordField} value={password} onChangeText={v=>{setError("");setPassword(v);}}
@@ -288,29 +368,42 @@ export default function SignIn(){
                     secureTextEntry={!visible} autoComplete={creating?"new-password":"current-password"}
                     autoCorrect={false} autoCapitalize="none" accessibilityLabel="Password" returnKeyType="go" onSubmitEditing={()=>submit()}/>
                   <Pressable accessibilityRole="button" accessibilityLabel={visible?"Hide password":"Show password"}
-                    style={styles.eye} onPress={()=>setVisible(!visible)}>
-                    <Ionicons name={visible?"eye-off-outline":"eye-outline"} size={23} color={colors.muted}/>
+                    style={styles.passwordToggle} onPress={()=>setVisible(!visible)}>
+                    <Ionicons name={visible?"eye-off-outline":"eye-outline"} size={21} color={colors.cyan}/>
+                    <Text style={styles.link}>{visible?"Hide":"Show"}</Text>
                   </Pressable>
                 </View>
-              </View>
+              </View>}
               {importing && !!password && password.trim().length<8 && <TextInput accessibilityLabel="New password" secureTextEntry
                 placeholder="New password, at least 8 characters" value={newPassword} onChangeText={setNewPassword}
                 autoComplete="new-password" style={[styles.input,styles.field]}/>}
               {!!error&&<Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-              {creating && device && <Text style={type.sub}>This profile stays on this device. Keep your password safe. Device accounts have no email reset.</Text>}
+              {creating && local && <Text style={type.sub}>Keep your password safe. It can’t be reset.</Text>}
               {continueVoice&&<Pressable accessibilityRole="button" onPress={()=>setContinueVoice(false)} style={styles.linkButton}>
                 <Ionicons name="mic-off-outline" color={colors.cyan} size={21}/><Text style={styles.link}>Keep voice off after sign-in</Text>
               </Pressable>}
               <Pressable accessibilityLabel={actionTitle} accessibilityRole="button" onPress={()=>submit()} style={styles.primary}>
                 <Text style={type.button}>{actionTitle}</Text><Ionicons name="arrow-forward" size={22} color={colors.white}/>
               </Pressable>
-              {!device && !creating && <Pressable accessibilityRole="button" style={styles.linkButton} onPress={()=>submit(true)}>
-                <Text style={styles.link}>Email me a sign-in link</Text></Pressable>}
-              {authConfigured&&!importing&&<Pressable style={styles.linkButton} accessibilityRole="button"
-                onPress={()=>{setDevice(!device);showForm("email",{...initialAccess,creating,step:"password"});}}>
-                <Text style={styles.link}>{device?"Use your connected account":"Use a device account"}</Text></Pressable>}
-              {!importing&&<Pressable style={styles.linkButton} accessibilityRole="button" onPress={()=>showForm("email",{...initialAccess,creating:!creating,step:"password"})}>
-                <Text style={styles.link}>{creating?"Already registered? Sign in":"New here? Create account"}</Text></Pressable>}
+              {!importing && <Pressable accessibilityRole="button" accessibilityState={{expanded:options}}
+                accessibilityLabel="More sign-in options" style={styles.linkButton} onPress={()=>setOptions(!options)}>
+                <Text style={styles.link}>More sign-in options</Text><Ionicons name={options?"chevron-up":"chevron-down"} color={colors.cyan} size={17}/>
+              </Pressable>}
+              {options && <>
+                {providerButtons}
+                {!google && <Text style={type.sub}>Google sign-in isn’t connected here.</Text>}
+              {creating && canEnroll&&<Pressable accessibilityRole="button" style={styles.outline}
+                onPress={()=>name.trim()?verify({...flow,method:"device"}):report("Enter the name you’d like me to use first.")}>
+                <Ionicons name="finger-print-outline" size={22} color={colors.cyan}/>
+                <Text style={styles.link}>Create with {protection}</Text></Pressable>}
+                {!local && !phone && !creating && <Pressable accessibilityRole="button" style={styles.linkButton} onPress={()=>submit(true)}>
+                  <Text style={styles.link}>Email me a sign-in link</Text></Pressable>}
+                {authConfigured && (!phone || smsConfigured) && <Pressable style={styles.linkButton} accessibilityRole="button"
+                  onPress={()=>{setDevice(!device);showForm(form,{...initialAccess,creating,step:"password"});}}>
+                  <Text style={styles.link}>{device?"Use your connected account":"Use a device account"}</Text></Pressable>}
+                <Pressable style={styles.linkButton} accessibilityRole="button" onPress={()=>showForm(form,{...initialAccess,creating:!creating,step:"password"})}>
+                  <Text style={styles.link}>{creating?"Already registered? Sign in":"New here? Create account"}</Text></Pressable>
+              </>}
             </>}
           </View>
           <View style={{gap:8}}>
@@ -330,11 +423,11 @@ export default function SignIn(){
 
 const styles=StyleSheet.create({
   screen:{flex:1,backgroundColor:colors.bg},
-  side:{width:"44%",backgroundColor:"#102E58",paddingVertical:35,justifyContent:"space-between"},
+  side:{width:"44%",backgroundColor:colors.rail,paddingVertical:35,justifyContent:"space-between"},
   sideContent:{paddingHorizontal:"11%",gap:15},
   sideTitle:{fontFamily:font.heading,fontSize:42,lineHeight:52,letterSpacing:-1.3,color:"white"},
-  sideCopy:{fontFamily:font.body,fontSize:21,lineHeight:30,color:"#D6E6FA",marginBottom:30,maxWidth:420},
-  sideBody:{flex:1,justifyContent:"center",paddingBottom:30},
+
+  sideBody:{gap:32,flex:1,justifyContent:"center",paddingBottom:30},
   loading:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:colors.bg,gap:14,padding:20},
   wrap:{flexGrow:1,width:"100%",maxWidth:550,alignSelf:"center"},
   top:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6},
@@ -352,9 +445,10 @@ const styles=StyleSheet.create({
   link:{fontFamily:font.bodyBold,fontSize:17,color:colors.cyan,flexShrink:1},
   note:{fontFamily:font.bodyBold,fontSize:15,color:colors.muted},
   linkButton:{alignItems:"center",justifyContent:"center",minHeight:44,flexDirection:"row",gap:7},
-  divider:{flexDirection:"row",alignItems:"center",gap:13},
-  rule:{height:1,flex:1,backgroundColor:colors.cardBorder},
-  dividerLabel:{...type.sub,fontSize:15,fontFamily:font.bodyBold},
+  passwordToggle:{minHeight:52,flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:12},
+  methods:{flexDirection:"row",gap:4,padding:4,borderRadius:14,backgroundColor:colors.terraFaintBg},
+  method:{flex:1,minHeight:46,justifyContent:"center",alignItems:"center",borderRadius:11},
+  selected:{backgroundColor:colors.cyan},
   choices:{borderWidth:1,borderColor:colors.cardBorder,borderRadius:14,overflow:"hidden",backgroundColor:colors.card},
   choice:{flexDirection:"row",alignItems:"center",gap:13,minHeight:61,paddingHorizontal:17,paddingVertical:12},
   choiceLabel:{...type.bodyBold,flex:1,fontSize:18},

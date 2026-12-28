@@ -8,6 +8,7 @@ import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Pressable } from "../components/Pressable";
+import { Disclosure } from "../components/Disclosure";
 import { colors, font, radius, space, type } from "../theme";
 import { ScreenHeader } from "../components/ui";
 import {
@@ -50,7 +51,7 @@ function RouteArt() {
       <Path d="M21 39 C47 -6 73 79 113 40" stroke="#BCF2F1" strokeWidth={3} strokeLinecap="round" strokeDasharray="4 7" fill="none" />
       <Circle cx={21} cy={39} r={6} stroke="white" strokeWidth={3} fill="#89E3E1" />
       <Path d="M113 42 Q98 29 98 20 A15 15 0 1 1 128 20 Q128 29 113 42" fill="#FFF" />
-      <Circle cx={113} cy={20} r={6} fill={colors.terra} />
+      <Circle cx={113} cy={20} r={6} fill={colors.sage} />
     </Svg>
   );
 }
@@ -117,7 +118,7 @@ function ShareLocation() {
         {busy ? <ActivityIndicator color={colors.terraDeep} /> : <Ionicons name="share-social-outline" size={24} color={colors.terraDeep} />}
         <View style={{ flex: 1 }}>
           <Text style={type.bodyBold}>{busy ? "Finding your location…" : "Share my location"}</Text>
-          <Text style={type.sub}>{busy ? "Tap to cancel" : "Choose who gets a one-time map pin."}</Text>
+          {busy && <Text style={type.sub}>Tap to cancel</Text>}
         </View>
         <Ionicons name={busy ? "close" : "chevron-forward"} size={20} color={colors.muted} />
       </Pressable>
@@ -126,6 +127,8 @@ function ShareLocation() {
     </View>
   );
 }
+
+type Panel = "Quick places" | "Map options";
 
 export default function NavigateScreen() {
   const [home, setHome] = useState(getState().profile.homeAddress ?? "");
@@ -137,6 +140,7 @@ export default function NavigateScreen() {
   const [provider, setProvider] = useState<MapsProvider>(providers[0]);
   const [message, setMessage] = useState("");
   const [opening, setOpening] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const field = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
 
@@ -145,6 +149,7 @@ export default function NavigateScreen() {
     if (!request) return;
     const { destination, mode } = request;
     setMode(mode);
+    setPanel(null);
     setProvider(providers[0]);
     const address = getState().profile.homeAddress ?? "";
     setDest(isHome(destination) ? address : destination.trim());
@@ -160,6 +165,7 @@ export default function NavigateScreen() {
     speak("Say home address followed by a full address, then say save home to confirm.");
     setDraft(home);
     setEditing(true);
+    setPanel(null);
     setMessage("");
     scroll.current?.scrollTo({ y: 0 });
   }
@@ -184,6 +190,7 @@ export default function NavigateScreen() {
     const maps = next === "transit" && !supportsTransit(provider) ? providers[0] : provider;
     setProvider(maps);
     setMode(next);
+    setPanel(null);
     setMessage("");
     Keyboard.dismiss();
     if (isHome(value) && !home) return editHome();
@@ -244,6 +251,8 @@ export default function NavigateScreen() {
   function selectDestination(value: string, title?: string) {
     if (isHome(value) && !home) return editHome();
     setDest(isHome(value) ? home : value);
+    setPanel(null);
+    scroll.current?.scrollTo({ y: 0 });
     setMessage("");
     Keyboard.dismiss();
     speak(transit ? transitPrompt(title || value, provider) : (title || value) + " selected. Say plan a walk or transit.");
@@ -258,6 +267,21 @@ export default function NavigateScreen() {
       } else if (/^save home$/i.test(text)) saveHome(draft);
       else if (/^(?:cancel|go back)$/i.test(text)) { setEditing(false); setMessage(""); speak("Edit cancelled."); }
       else return false;
+      return true;
+    }
+    if (!transit && /^(?:open |show |list )?(?:quick places|shortcuts)$/i.test(text)) {
+      setPanel("Quick places");
+      speak("Choose home, pharmacy, bus stop, groceries, park or hospital.");
+      return true;
+    }
+    if (/^(?:open |show |list )?map options$/i.test(text)) {
+      setPanel("Map options");
+      speak("Choose " + providers.filter(name => !transit || supportsTransit(name)).join(" or ") + ".");
+      return true;
+    }
+    if (panel && /^(?:close|hide|collapse)(?: quick places| map options| shortcuts)?$/i.test(text)) {
+      setPanel(null);
+      speak(panel + " closed.");
       return true;
     }
     const requested = requestedTransit(text);
@@ -295,7 +319,7 @@ export default function NavigateScreen() {
       speak("Say open " + provider + " to share this destination, or plan a walk.");
       return true;
     }
-    const shortcut = shortcuts.find(item => item.query !== "home" && text.toLowerCase() === item.title.toLowerCase());
+    const shortcut = shortcuts.find(item => (item.query !== "home" || panel === "Quick places") && text.toLowerCase() === item.title.toLowerCase());
     const value = text.match(/^(?:(?:set |change )?(?:my )?destination(?: is| to)?|i want to go to) (.+)$/i)?.[1]
       || shortcut?.query || requestedDestination(text);
     if (!value) return false;
@@ -304,7 +328,15 @@ export default function NavigateScreen() {
   });
 
   const action = opening ? "Opening…" : isHome(dest) ? (home ? "Show home address" : "Set home address")
-    : transit ? "Open " + provider : search ? "Find places" : "Walking directions";
+    : "Open " + provider;
+  const mapAction = (
+    <Pressable accessibilityRole="button" accessibilityLabel={action} accessibilityState={{ busy: opening }} disabled={opening}
+      onPress={() => openMaps()} style={({ pressed }) => [styles.action, !transit && styles.external, pressed && styles.pressed]}>
+      <Ionicons name={transit ? "bus" : search ? "search" : "walk"} size={23} color={transit ? colors.white : colors.terraDeep} />
+      <Text style={[type.button, { flexShrink: 1, color: transit ? colors.white : colors.terraDeep }]}>{action}</Text>
+      <Ionicons name="open-outline" color={transit ? colors.white : colors.terraDeep} size={20} />
+    </Pressable>
+  );
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
@@ -313,7 +345,7 @@ export default function NavigateScreen() {
         <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={styles.hero}>
             <RouteArt />
-            <Text style={styles.heading}>{editing ? "Home" : "Where to?"}</Text>
+            <Text accessibilityRole="header" style={styles.heading}>{editing ? "Home" : "Where to?"}</Text>
             <View style={styles.field}>
               <Ionicons name={editing ? "home-outline" : "location-outline"} color={colors.terraDeep} size={24} />
               <TextInput
@@ -323,7 +355,7 @@ export default function NavigateScreen() {
                 placeholderTextColor={colors.muted}
                 value={editing ? draft : dest}
                 onChangeText={(text) => { setMessage(""); if (editing) setDraft(text); else setDest(text); }}
-                onSubmitEditing={() => editing ? saveHome(draft) : transit ? selectMode("transit") : openMaps(true)}
+                onSubmitEditing={() => editing ? saveHome(draft) : openMaps(!transit)}
                 autoCapitalize="words"
                 returnKeyType={editing ? "done" : "go"}
                 style={styles.input}
@@ -335,11 +367,10 @@ export default function NavigateScreen() {
                 </Pressable>
               )}
             </View>
-            <Text style={styles.caption}>
+            {(editing || transit) && <Text style={styles.caption}>
               {editing ? "Saved on this device. Anyone using this profile can see the address."
-                : transit ? "Say “Open " + provider + "” to share a specific destination for transit directions."
-                : dest ? "Say “Plan a walk” or “Transit”." : "Say “Find a pharmacy” or “Take me to” and a place."}
-            </Text>
+                : "Open " + provider + " to share the destination and check transit routes."}
+            </Text>}
           </View>
           {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
           {editing ? (
@@ -366,57 +397,57 @@ export default function NavigateScreen() {
                   </Pressable>
                 ))}
               </View>
-              {!transit && <>
+              {transit ? mapAction : <>
                 <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
                   onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
                   <Ionicons name="footsteps" size={23} color={colors.white} />
                   <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
                   <Ionicons name="arrow-forward" color={colors.white} size={20} />
                 </Pressable>
-                <View style={styles.headingRow}>
-                  <Text style={styles.section}>Quick places</Text>
+                <Disclosure title="Quick places" icon="location-outline" scroll={scroll} open={panel === "Quick places"}
+                  onToggle={() => setPanel(panel === "Quick places" ? null : "Quick places")}>
+                  <View style={styles.grid}>
+                    {shortcuts.map(({ title, query, icon, fg, bg }) => {
+                      const value = query === "home" ? home : query;
+                      const selected = !!value && (dest.trim().toLowerCase() === value.toLowerCase() ||
+                        (query !== "home" && dest.trim().toLowerCase() === title.toLowerCase()));
+                      return (
+                        <Pressable
+                          key={title} accessibilityRole="button" accessibilityState={{ selected }}
+                          accessibilityLabel={query === "home" && !home ? "Set home address" : title}
+                          onPress={() => selectDestination(query, title)}
+                          style={({ pressed }) => [styles.place, selected && styles.selected, pressed && styles.pressed]}
+                        >
+                          <View style={[styles.chip, { backgroundColor: bg }]}>
+                            <Ionicons name={icon} size={22} color={fg} />
+                          </View>
+                          <Text style={styles.placeLabel}>{title}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                   {!!home && <Pressable accessibilityRole="button" onPress={editHome} style={styles.link}>
                     <Text style={[type.bodyBold, { color: colors.terraDeep }]}>Edit home</Text>
                   </Pressable>}
-                </View>
-                <View style={styles.grid}>
-                  {shortcuts.map(({ title, query, icon, fg, bg }) => {
-                    const value = query === "home" ? home : query;
-                    const selected = !!value && (dest.trim().toLowerCase() === value.toLowerCase() ||
-                      (query !== "home" && dest.trim().toLowerCase() === title.toLowerCase()));
-                    return (
-                      <Pressable
-                        key={title} accessibilityRole="button" accessibilityState={{ selected }}
-                        accessibilityLabel={query === "home" && !home ? "Set home address" : title}
-                        onPress={() => selectDestination(query, title)}
-                        style={({ pressed }) => [styles.place, selected && styles.selected, pressed && styles.pressed]}
-                      >
-                        <View style={[styles.chip, { backgroundColor: bg }]}>
-                          <Ionicons name={icon} size={22} color={fg} />
-                        </View>
-                        <Text style={styles.placeLabel}>{title}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                </Disclosure>
               </>}
-              <Text style={styles.section}>{transit ? "Transit directions" : "Open with"}</Text>
-              {transit && <Text style={type.body}>Enter a place name or address. Opening the map shares your destination. Check routes, times and accessibility in the map app.</Text>}
-              <View style={styles.providers}>
-                {providers.filter(name => !transit || supportsTransit(name)).map(name => (
-                  <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: provider === name }}
-                    onPress={() => { setProvider(name); setMessage(""); }}
-                    style={[styles.provider, name === provider && styles.selected]}>
-                    <Text style={[styles.placeLabel, name === provider && { color: colors.terraDeep }]}>{name}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={action} accessibilityState={{ busy: opening }} disabled={opening}
-                onPress={() => openMaps()} style={({ pressed }) => [styles.action, styles.external, pressed && styles.pressed]}>
-                <Ionicons name={transit ? "bus" : search ? "search" : "walk"} size={23} color={colors.terraDeep} />
-                <Text style={[type.button, { flexShrink: 1, color: colors.terraDeep }]}>{action}</Text>
-                <Ionicons name="open-outline" color={colors.terraDeep} size={20} />
-              </Pressable>
+              {(!transit || providers.filter(supportsTransit).length > 1) &&
+                <Disclosure title="Map options" icon="navigate-outline" scroll={scroll} open={panel === "Map options"}
+                  onToggle={() => setPanel(panel === "Map options" ? null : "Map options")}>
+                  <View style={styles.providers}>
+                    {providers.filter(name => !transit || supportsTransit(name)).map(name => (
+                      <Pressable key={name} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: provider === name }}
+                        onPress={() => { setProvider(name); setMessage(""); }}
+                        style={[styles.provider, name === provider && styles.selected]}>
+                        <Text style={[styles.placeLabel, name === provider && { color: colors.terraDeep }]}>{name}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {!transit && <>
+                    <Text style={type.sub}>Opening the map shares your destination for {search ? "a place search" : "walking directions"}.</Text>
+                    {mapAction}
+                  </>}
+                </Disclosure>}
               <ShareLocation />
             </>
           )}
@@ -429,18 +460,16 @@ export default function NavigateScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   body: { paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: 28, gap: 12, maxWidth: 620, width: "100%", alignSelf: "center" },
-  hero: { borderRadius: radius.card, padding: 18, backgroundColor: colors.terra, gap: 12, overflow: "hidden" },
+  hero: { borderRadius: radius.card, padding: 18, backgroundColor: colors.sage, gap: 12, overflow: "hidden" },
   art: { position: "absolute", right: 0, top: 0 },
-  heading: { ...type.h2, color: colors.white, alignSelf: "flex-start", backgroundColor: colors.terra },
-  field: { backgroundColor: colors.card, borderRadius: 16, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12 },
+  heading: { ...type.h2, color: colors.white, alignSelf: "flex-start", backgroundColor: colors.sage },
+  field: { backgroundColor: colors.card, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 12 },
   input: { ...type.body, flex: 1, minHeight: 55, paddingRight: 6 },
   clear: { minHeight: 48, minWidth: 44, alignItems: "center", justifyContent: "center" },
   caption: { ...type.sub, color: colors.white },
-  headingRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" },
-  section: { fontFamily: font.bodyBold, color: colors.ink, fontSize: 19, marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 9 },
   place: {
-    flexBasis: "30%", flexGrow: 1, alignItems: "center", gap: 6, paddingVertical: 11,
+    flexBasis: 98, flexGrow: 1, alignItems: "center", gap: 6, paddingVertical: 11,
     backgroundColor: colors.card, borderRadius: radius.chip, borderWidth: 1.5, borderColor: colors.cardBorder,
   },
   placeLabel: { fontFamily: font.bodyBold, fontSize: 15, color: colors.ink, textAlign: "center" },
@@ -456,7 +485,7 @@ const styles = StyleSheet.create({
     borderRadius: 18, minHeight: 56, padding: 12,
   },
   external: { backgroundColor: colors.terraFaintBg, borderWidth: 1, borderColor: colors.fieldBorder },
-  share: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.chip, backgroundColor: colors.card, padding: 15 },
+  share: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.chip, backgroundColor: colors.card, padding: 15, borderWidth: 1, borderColor: colors.cardBorder, minHeight: 58 },
   link: { alignItems: "center", justifyContent: "center", minHeight: 44 },
   pressed: { opacity: 0.75 },
   error: { ...type.body, color: colors.rose, paddingVertical: 6 },

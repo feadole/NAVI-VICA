@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useIsFocused } from "@react-navigation/native";
 import { router, useFocusEffect } from "expo-router";
 import { CameraView } from "expo-camera";
+import WebLens from "../components/WebLens";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, ScreenHeader, SectionLabel } from "../components/ui";
 import { colors, font, space, type } from "../theme";
@@ -130,8 +131,10 @@ export default function ReadScreen() {
         {scanning ? (
           <>
             {cameraOn && focused && <View style={styles.camera}>
-              <CameraView ref={scan.camera} facing="back" autofocus="on" style={StyleSheet.absoluteFill}
-                onCameraReady={scan.ready} onMountError={scan.mountError} />
+              {Platform.OS==="web" ?
+                <WebLens ref={scan.lens} zoom={1} onReady={scan.ready} onError={scan.mountError}/> :
+                <CameraView ref={scan.camera} facing="back" autofocus="on" style={StyleSheet.absoluteFill}
+                  onCameraReady={scan.ready} onMountError={()=>scan.mountError()} />}
               <View pointerEvents="none" style={styles.frame} />
               {scan.countdown > 0 && <Text style={styles.count}>{scan.countdown}</Text>}
             </View>}
