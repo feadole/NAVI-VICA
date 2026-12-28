@@ -18,6 +18,14 @@ function clearPending() {
   pending = undefined;
 }
 
+export function resetReader() {
+  clearPending();
+  const previous = listener;
+  listener = undefined;
+  active = false;
+  previous?.("pause");
+}
+
 export function getReadingActive() { return active; }
 export function setReadingActive(value: boolean) {
   if (active === value) return;

@@ -119,9 +119,9 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (/^(?:what is|who is|tell me about) navi[ -]?b(?:i|ee)?$/.test(c)) {
     return "NAVI-BI is a folding flying companion concept. VICA runs on the phone. Say open NAVI-BI to try its captions, voice and vibration.";
   }
-  if (/\b(sign in|sign up|log in|login|log out|sign out|my account|open account|register|create an account)\b/.test(c)) {
+  if (/\b(sign in|sign up|log in|login|log out|sign out|my account|open account|switch (?:account|profile|user)s?|change (?:account|profile|user)s?|register|create an account)\b/.test(c)) {
     router.navigate("/account");
-    return "Opening your account. I’ll pause the microphone so your sign-in stays private.";
+    return "My account. The microphone is paused. Choose Switch account or Sign out.";
   }
   if (/^(read this|read it|read (?:a |the |my )?(?:label|letter|document|page|sign)|scan(?: this| (?:a |the )?(?:page|letter|text|document))?|what does (?:this|that) say)$/.test(c)) {
     queueScan(); router.navigate("/read"); return null;

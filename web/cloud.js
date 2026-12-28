@@ -21,7 +21,7 @@ function init(){
   try{
     if (!window.supabase || !window.supabase.createClient) return false;
     sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
-      auth:{ persistSession:true, autoRefreshToken:true, storageKey:"nv.sb.session" }
+      auth:{ persistSession:false, autoRefreshToken:true, storageKey:"nv.sb.session" }
     });
     ready = true;
   }catch(e){ lastError = String(e); ready = false; }
@@ -96,7 +96,7 @@ async function currentUser(){
   if (!available()) return null;
   try{ const {data} = await sb.auth.getUser(); return data ? data.user : null; }catch(e){ return null; }
 }
-async function signOut(){ try{ if (sb) await sb.auth.signOut(); }catch(e){} }
+async function signOut(){ try{ if (sb) await sb.auth.signOut({scope:"local"}); }catch(e){} }
 function isRecoveryLink(){
   const h = location.hash || "";
   return /type=recovery/.test(h) || /type=recovery/.test(location.search||"");
@@ -115,10 +115,11 @@ async function pullProfile(userId){
 async function pushProfile(userId, row){
   if (!available() || !online()) return {ok:false, code:"offline"};
   try{
+    if (window.AUTH?.current()?.id !== userId) return {ok:false, code:"signedout"};
     const payload = Object.assign({id:userId, updated_at:new Date().toISOString()}, row);
     const {error} = await sb.from("profiles").upsert(payload, {onConflict:"id"});
     if (error) return {ok:false, code:"db", message:error.message};
-    return {ok:true};
+    return {ok:window.AUTH?.current()?.id === userId};
   }catch(e){ return {ok:false, code:"network", message:String(e)}; }
 }
 return { configured, available, online, init, isEmail, e164,

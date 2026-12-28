@@ -14,7 +14,7 @@ const KEYS = ["nv.alarms","nv.appts","nv.sos","nv.notes","nv.mc","nv.sym","nv.it
               "nv.lang","nv.profile","nv.conf","nv.model","nv.verb","nv.rate","nv.haptic",
               "nv.spatial","nv.checkin","nv.fall","nv.scale","nv.flash"];
 
-let uid = "", timer = null, busy = false, lastPush = 0;
+let uid = "", timer = null, busy = false, lastPush = 0, generation = 0;
 const stamp = () => "nv."+uid+".__stamp";
 
 function collect(){
@@ -32,15 +32,23 @@ function localStamp(){ return parseInt(localStorage.getItem(stamp()) || "0", 10)
 function touch(){ localStorage.setItem(stamp(), String(Date.now())); }
 
 /* ---------- public ---------- */
-function attach(userId){ uid = userId; }
+function attach(userId){
+  if (uid === userId) return;
+  generation++;
+  clearTimeout(timer);
+  busy = false;
+  lastPush = 0;
+  uid = userId;
+  if (pending()) schedule();
+}
 
 /* pull cloud → device, newest wins */
 async function pull(profile){
-  if (!uid || !profile) return {applied:false};
+  if (!uid || !profile || (profile.id && profile.id !== uid)) return {applied:false};
   const cloudTime = profile.updated_at ? new Date(profile.updated_at).getTime() : 0;
   const localTime = localStamp();
   const hasLocal = !!localStorage.getItem("nv."+uid+".nv.alarms") || localTime > 0;
-  if (profile.data && (cloudTime > localTime || !hasLocal)){
+  if (profile.data && !pending() && (cloudTime > localTime || !hasLocal)){
     apply(profile.data);
     localStorage.setItem(stamp(), String(cloudTime || Date.now()));
     return {applied:true, direction:"down"};
@@ -55,11 +63,15 @@ function schedule(delay){
   timer = setTimeout(push, delay === undefined ? 4000 : delay);
 }
 async function push(){
-  if (!uid || busy || !window.CLOUD || !CLOUD.available()) return {ok:false};
+  if (!uid || !window.CLOUD || !CLOUD.available()) return {ok:false};
+  if (busy){ schedule(); return {ok:false}; }
   if (!CLOUD.online()){ localStorage.setItem("nv."+uid+".__pending","1"); return {ok:false, code:"offline"}; }
+  const run = generation;
   busy = true;
   try{
     const a = (typeof AUTH !== "undefined" && AUTH.current) ? AUTH.current() : null;
+    if (!a || a.id !== uid || !a.cloud) return {ok:false};
+    const before = localStamp();
     const row = {
       data: collect(),
       name: a ? a.name : undefined,
@@ -70,9 +82,12 @@ async function push(){
     };
     Object.keys(row).forEach(k=>{ if (row[k] === undefined) delete row[k]; });
     const r = await CLOUD.pushProfile(uid, row);
-    if (r.ok){ touch(); localStorage.removeItem("nv."+uid+".__pending"); lastPush = Date.now(); }
+    if (generation !== run) return {ok:false};
+    if (r.ok && before === localStamp()){ touch(); localStorage.removeItem("nv."+uid+".__pending"); lastPush = Date.now(); }
     return r;
-  } finally { busy = false; }
+  } finally {
+    if (generation === run) busy = false;
+  }
 }
 const pending = () => !!(uid && localStorage.getItem("nv."+uid+".__pending"));
 const lastPushedAt = () => lastPush;
@@ -81,7 +96,13 @@ const lastPushedAt = () => lastPush;
 window.addEventListener("online", ()=>{ if (pending()) schedule(1200); });
 
 /* mark local edits so the newest side wins on the next merge */
-function noteLocalChange(){ if (uid){ touch(); schedule(); } }
+function noteLocalChange(){
+  if (uid){
+    touch();
+    localStorage.setItem("nv."+uid+".__pending", "1");
+    schedule();
+  }
+}
 
 return { attach, pull, push, schedule, pending, noteLocalChange, lastPushedAt, KEYS };
 })();

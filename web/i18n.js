@@ -3,7 +3,7 @@
 const I18N = {
 en:{ label:"English", tts:"en-US",
  t:{
-  greeting:"Good {daypart}, dear! I'm VICA, and I'm always here listening — just talk to me like a friend. You can say: \"what's around me?\" and I'll describe it. \"Take me to the pharmacy\" and I'll guide you. \"Order me food\", \"call for help\", or \"remind me about my pills\" — I'll do it. Tap the big microphone once, or just say my name. So — what would you like to do today?",
+  greeting:"Good {daypart}. I’m VICA. Tap the microphone to speak, or open chat to type. You can ask me to read a label or find a place.",
   tapToHear:"👆 Tap the screen once so I can speak to you.",
   daypartMorning:"morning", daypartAfternoon:"afternoon", daypartEvening:"evening", greetHi:"Good {daypart}",
   statusIdle:"Say \"Hey VICA\" or tap the mic", statusListening:"Listening…", statusSpeaking:"Speaking…",
@@ -29,19 +29,19 @@ en:{ label:"English", tts:"en-US",
   stepsWord:"about {m} meters, roughly {s} steps", stepsClose:"very close, about {cm} centimeters — within one step",
   maybe:["I think there's","It looks like there's","I'm not certain, but I believe there's"],
   sure:["I can see","There's","I see"],
-  detNothing:{mobility:"The way ahead looks clear, dear — no obstacles that I can see. You can move forward gently.",
+  detNothing:{mobility:"I couldn’t identify an obstacle. Check the way independently before moving.",
     vision:"It's calm around you right now — I don't see anyone or anything close by.",
     cognitive:"Nothing notable around right now. We could chat instead if you like!",
     health:"I don't see any bottles, cups or food nearby at the moment."},
-  warnClose:"Careful — {name} is very close {dir}. Please move {avoid}.",
+  warnClose:"Possible {name} {dir}. I can’t tell how close it is.",
   avoidLeft:"a little to the left", avoidRight:"a little to the right",
-  pathClear:"After that, the path looks clear.",
-  clearSide:"The path is clear {dir}.", clearLeft:"on the left", clearRight:"on the right", clearAhead:"ahead",
+  pathClear:"I can’t confirm the path is clear.",
+  clearSide:"I can’t verify the path {dir}.", clearLeft:"on the left", clearRight:"on the right", clearAhead:"ahead",
   peopleLine:"{n} {ppl} {dir}, {dist}.", personOne:"person", personMany:"people",
   itemLine:"{lead} a {name} {dir}, {dist}.",
   overheadWarn:"Mind your head — something is hanging {dir}.",
   lowWarn:"Careful at your feet — something low {dir}.",
-  trafficRed:"The light is red — please wait.", trafficGreen:"The light is green — you may cross, but do listen for traffic.",
+  trafficRed:"Check the signal independently.", trafficGreen:"I can’t tell when it is safe to cross.",
   darkScene:"It's quite dark here — shall I turn on the torch? Tap the torch button, or say \"light on\".",
   torchOn:"Torch on.", torchOff:"Torch off.", torchNo:"This device won't let me control the torch, sorry dear.",
   cogTime:"By the way, it's {time} right now.",
@@ -223,7 +223,7 @@ en:{ label:"English", tts:"en-US",
 
 ru:{ label:"Русский", tts:"ru-RU",
  t:{
-  greeting:"{daypart}, дорогой мой! Я ВИКА, и я всегда рядом и слушаю — говорите со мной как с подругой. Скажите: «что вокруг меня?» — и я опишу. «Отведи меня в аптеку» — и я доведу. «Закажи мне еду», «вызови помощь», «напомни о таблетках» — всё сделаю. Нажмите большой микрофон один раз или просто позовите меня по имени. Ну что — чем займёмся сегодня?",
+  greeting:"{daypart}! Я ВИКА. Нажмите на микрофон, чтобы говорить, или откройте чат. Я могу прочитать этикетку или найти нужное место.",
   tapToHear:"👆 Коснитесь экрана один раз, чтобы я могла заговорить.",
   daypartMorning:"Доброе утро", daypartAfternoon:"Добрый день", daypartEvening:"Добрый вечер", greetHi:"{daypart}",
   statusIdle:"Скажите «Привет, ВИКА» или нажмите микрофон", statusListening:"Слушаю…", statusSpeaking:"Говорю…",
@@ -248,19 +248,19 @@ ru:{ label:"Русский", tts:"ru-RU",
   stepsWord:"около {m} метров, примерно {s} шагов", stepsClose:"совсем близко, около {cm} сантиметров — меньше шага",
   maybe:["Кажется, здесь","Похоже, тут","Не уверена, но, по-моему, здесь"],
   sure:["Я вижу","Здесь","Вижу"],
-  detNothing:{mobility:"Путь впереди свободен, дорогой мой — препятствий не вижу. Можно спокойно идти.",
+  detNothing:{mobility:"Я не распознала препятствие. Проверьте путь самостоятельно.",
     vision:"Вокруг вас сейчас спокойно — никого и ничего близко не вижу.",
     cognitive:"Ничего примечательного рядом нет. Может, поболтаем?",
     health:"Пока не вижу рядом бутылок, чашек или еды."},
-  warnClose:"Осторожно — {name} совсем близко {dir}. Пожалуйста, возьмите {avoid}.",
+  warnClose:"Возможно, {name} {dir}. Расстояние неизвестно.",
   avoidLeft:"немного левее", avoidRight:"немного правее",
-  pathClear:"Дальше путь выглядит свободным.",
-  clearSide:"Путь свободен {dir}.", clearLeft:"слева", clearRight:"справа", clearAhead:"впереди",
+  pathClear:"Я не могу подтвердить, что путь свободен.",
+  clearSide:"Проверьте путь {dir} самостоятельно.", clearLeft:"слева", clearRight:"справа", clearAhead:"впереди",
   peopleLine:"{n} {ppl} {dir}, {dist}.", personOne:"человек", personMany:"человека",
   itemLine:"{lead} {name} {dir}, {dist}.",
   overheadWarn:"Осторожно, голова — что-то висит {dir}.",
   lowWarn:"Осторожно под ногами — что-то низкое {dir}.",
-  trafficRed:"Светофор красный — пожалуйста, подождите.", trafficGreen:"Светофор зелёный — можно идти, но прислушайтесь к машинам.",
+  trafficRed:"Проверьте сигнал самостоятельно.", trafficGreen:"Я не могу определить, когда безопасно переходить.",
   darkScene:"Здесь темновато — включить фонарик? Нажмите кнопку фонарика или скажите «включи свет».",
   torchOn:"Фонарик включён.", torchOff:"Фонарик выключен.", torchNo:"Это устройство не даёт мне управлять фонариком, простите.",
   cogTime:"Кстати, сейчас {time}.",
@@ -637,7 +637,7 @@ Object.assign(I18N.ru.t, {
 /* ---- v9: cloud accounts & sync ---- */
 Object.assign(I18N.en.t, {
   cloudBadgeOn:"☁️ Cloud account — sign in on any phone or computer.",
-  cloudBadgeOff:"📱 Saved on this device. Add cloud settings to sign in anywhere.",
+  cloudBadgeOff:"Use your original web account on this device. Mobile profiles are separate.",
   cloudOn:"☁️ Signed in to the cloud. Your details are backed up and synced.",
   cloudOffline:"📴 No connection right now. Everything still works — I'll sync when you're back online.",
   cloudDeviceOnly:"📱 This account is saved on this device only.",
@@ -645,7 +645,7 @@ Object.assign(I18N.en.t, {
   cloudOff:"Cloud isn't switched on for this app.",
   acCloudTitle:"Cloud backup", acSyncNowLabel:"Sync now",
   syncing:"Syncing your details…", syncDone:"All synced. Everything is safely backed up.",
-  confirmEmailSent:"I've sent a confirmation email. Please open it when you can — you can carry on using the app in the meantime.",
+  confirmEmailSent:"Open the confirmation email, then return here to sign in.",
   resetEmailSent:"I've sent a reset link to {email}. Open the email and tap the link, then choose a new password.",
   fgHint3Cloud:"Welcome back — now choose a new password you'll remember.",
   errCloudNeeded:"This account needs an internet connection the first time on a new phone.",
@@ -677,7 +677,7 @@ Object.assign(I18N.en.t, {
   textBigger:"Text is bigger now.", textSmaller:"Text is smaller now.",
   actionFailed:"That didn't work. Let's try again, or tap Help me.",
   guideAlways:[
-    "Say \"Hey VICA\" at any time, or tap the big microphone — I'm always listening for my name.",
+    "Tap the microphone to start. Tap Stop listening to turn it off.",
     "Anything you can say, you can also type in the chat box. Both do exactly the same thing.",
     "Say \"repeat\" and I'll say my last words again.",
     "Say \"stop\" and I'll stop whatever I'm doing.",
@@ -689,7 +689,7 @@ Object.assign(I18N.en.t, {
       "Tap Navigate, or say \"find a pharmacy\", and I'll walk you there step by step.",
       "Tap Alarms, or say \"remind me at 8 to take my pills\", and I'll remember for you."],
     vision:[
-      "Say \"what's in front of me\" and I'll describe everything I can see, with directions and how many steps away.",
+      "I can describe objects in a camera image. The browser camera cannot measure their distance.",
       "Say \"read this\", hold a letter or a label up to the camera, and I'll read it aloud to you.",
       "If it's dark, say \"light on\" and I'll switch on the torch so I can see better.",
       "Say \"where are my glasses\" — I quietly remember where I last saw your everyday things.",
@@ -700,8 +700,8 @@ Object.assign(I18N.en.t, {
       "Your alarms flash the whole screen and buzz the phone, not just make a sound.",
       "Typing in the chat box works exactly as well as speaking — use whichever is easier."],
     motor:[
-      "You never need to reach the phone — just say \"Hey VICA\" and tell me what you need.",
-      "If you have a fall, I'll notice, ask if you're alright, and call for help if you don't answer.",
+      "Tap the microphone before speaking to VICA.",
+      "Motion alerts can miss falls or trigger during normal activity.",
       "All the buttons are large and spaced apart, and nothing is ever on a timer.",
       "Say \"call my daughter\" or \"order a cab\" and I'll do it without you touching anything."],
     cognitive:[
@@ -735,7 +735,7 @@ Object.assign(I18N.ru.t, {
   textBigger:"Текст крупнее.", textSmaller:"Текст меньше.",
   actionFailed:"Не получилось. Попробуем ещё раз или нажмите «Помощь».",
   guideAlways:[
-    "Скажите «Привет, ВИКА» в любой момент или нажмите большой микрофон — я всегда слушаю своё имя.",
+    "Нажмите микрофон для начала разговора. Выберите «Выключить микрофон» для завершения.",
     "Всё, что можно сказать, можно и написать в чате. Работает одинаково.",
     "Скажите «повтори» — и я повторю последние слова.",
     "Скажите «стоп» — и я остановлю то, что делаю.",
@@ -747,7 +747,7 @@ Object.assign(I18N.ru.t, {
       "Нажмите «Навигация» или скажите «найди аптеку» — я доведу вас шаг за шагом.",
       "Нажмите «Будильники» или скажите «напомни в 8 принять таблетки» — я запомню за вас."],
     vision:[
-      "Скажите «что передо мной» — я опишу всё, что вижу, с направлением и числом шагов.",
+      "Я могу описать предметы на изображении, но не могу измерить расстояние до них.",
       "Скажите «прочитай это», поднесите письмо или этикетку к камере — я прочту вслух.",
       "Если темно, скажите «включи свет» — я включу фонарик, чтобы лучше видеть.",
       "Скажите «где мои очки» — я тихонько запоминаю, где видела ваши вещи.",
@@ -758,8 +758,8 @@ Object.assign(I18N.ru.t, {
       "Будильники мигают всем экраном и вибрируют, а не только звучат.",
       "Писать в чате так же удобно, как говорить — выбирайте, как вам легче."],
     motor:[
-      "До телефона можно не дотягиваться — просто скажите «Привет, ВИКА» и назовите, что нужно.",
-      "Если вы упадёте, я замечу, спрошу, всё ли хорошо, и позову помощь, если не ответите.",
+      "Чтобы заговорить со мной, сначала нажмите на микрофон.",
+      "Приложение может пропустить падение или среагировать на обычное движение.",
       "Все кнопки крупные и расставлены далеко друг от друга, и нигде нет таймеров.",
       "Скажите «позвони дочери» или «вызови такси» — я сделаю это без единого касания."],
     cognitive:[
@@ -794,3 +794,43 @@ Object.assign(I18N.ru.t, {
   askHelpMeaning:"Конечно — какая помощь нужна? Нажмите одну кнопку, или скажите «экстренно», или «покажи как».",
   askHelpSos:"🆘 Мне нужна помощь сейчас", askHelpGuide:"🎓 Покажи, как пользоваться"
 });
+
+// These controls are also used before the first language pack has loaded.
+const accessLabels = {
+  en:["Listen","Switch account","Stop listening","Tap the mic to speak","The camera can miss obstacles. I can’t measure distance or confirm a clear path here."],
+  ru:["Слушать","Сменить аккаунт","Выключить микрофон","Нажмите на микрофон, чтобы говорить","Камера может пропустить препятствие. Здесь я не могу измерить расстояние или подтвердить, что путь свободен."],
+  ar:["استمع","تبديل الحساب","إيقاف الاستماع","اضغط على الميكروفون للتحدث","قد تفوت الكاميرا بعض العوائق. لا يمكنني قياس المسافة أو تأكيد خلو الطريق."],
+  de:["Anhören","Konto wechseln","Zuhören beenden","Zum Sprechen auf das Mikrofon tippen","Die Kamera kann Hindernisse übersehen. Hier kann ich weder Entfernungen messen noch einen freien Weg bestätigen."],
+  es:["Escuchar","Cambiar de cuenta","Dejar de escuchar","Toque el micrófono para hablar","La cámara puede pasar por alto obstáculos. Aquí no puedo medir distancias ni confirmar que el camino esté libre."],
+  fa:["گوش دادن","تغییر حساب","توقف شنیدن","برای صحبت روی میکروفون بزنید","ممکن است دوربین موانع را نبیند. اینجا نمی‌توانم فاصله را اندازه بگیرم یا باز بودن راه را تأیید کنم."],
+  fr:["Écouter","Changer de compte","Arrêter l’écoute","Touchez le micro pour parler","La caméra peut manquer des obstacles. Je ne peux pas mesurer la distance ni confirmer que la voie est libre ici."],
+  hi:["सुनें","खाता बदलें","सुनना बंद करें","बोलने के लिए माइक पर टैप करें","कैमरे से कुछ बाधाएँ छूट सकती हैं। यहाँ मैं दूरी नहीं माप सकती या रास्ता साफ़ होने की पुष्टि नहीं कर सकती।"],
+  it:["Ascolta","Cambia account","Interrompi ascolto","Tocca il microfono per parlare","La fotocamera può non rilevare gli ostacoli. Qui non posso misurare la distanza né confermare che la strada sia libera."],
+  ja:["読み上げ","アカウントを切り替える","聞き取りを停止","マイクをタップして話してください","カメラは障害物を見落とすことがあります。ここでは距離の測定や通路の安全確認はできません。"],
+  ko:["듣기","계정 전환","듣기 중지","말하려면 마이크를 누르세요","카메라가 장애물을 놓칠 수 있습니다. 여기서는 거리 측정이나 통로의 안전 확인이 불가능합니다."],
+  nl:["Luisteren","Account wisselen","Stop met luisteren","Tik op de microfoon om te praten","De camera kan obstakels missen. Hier kan ik geen afstand meten of bevestigen dat de weg vrij is."],
+  pl:["Odsłuchaj","Zmień konto","Przestań słuchać","Dotknij mikrofonu, aby mówić","Kamera może przeoczyć przeszkody. Nie mogę tu mierzyć odległości ani potwierdzić, że droga jest wolna."],
+  pt:["Ouvir","Trocar de conta","Parar de ouvir","Toque no microfone para falar","A câmera pode não ver obstáculos. Aqui não posso medir distâncias nem confirmar que o caminho esteja livre."],
+  sv:["Lyssna","Byt konto","Sluta lyssna","Tryck på mikrofonen för att prata","Kameran kan missa hinder. Här kan jag inte mäta avstånd eller bekräfta att vägen är fri."],
+  tr:["Dinle","Hesap değiştir","Dinlemeyi durdur","Konuşmak için mikrofona dokunun","Kamera engelleri gözden kaçırabilir. Burada mesafeyi ölçemem veya yolun açık olduğunu doğrulayamam."],
+  uk:["Слухати","Змінити обліковий запис","Вимкнути мікрофон","Натисніть мікрофон, щоб говорити","Камера може пропустити перешкоди. Тут я не можу виміряти відстань або підтвердити, що шлях вільний."],
+  zh:["朗读","切换账户","停止聆听","轻触麦克风即可说话","摄像头可能漏掉障碍物。这里无法测量距离或确认道路畅通。"],
+};
+function updateAccessLabels(lang) {
+  const [listen, switchAccount, stop, tap, camera] = accessLabels[lang] || accessLabels.en;
+  for (const [id,label] of [["siListenLabel",listen],["acSwitch",switchAccount],["stopListening",stop]]) {
+    const node = document.getElementById(id);
+    if (node) node.textContent = label;
+  }
+  const phrases = I18N[lang]?.t;
+  if (!phrases) return;
+  phrases.statusIdle = tap;
+  if (!["en","ru"].includes(lang)) phrases.greeting = tap;
+  // Some older packs describe distance estimates and hands-free activation.
+  // Override after each pack loads, copying nested data shared with English.
+  phrases.profileSet = {...phrases.profileSet, vision:camera, mobility:camera};
+  if (phrases.guideAlways) phrases.guideAlways = [tap, ...phrases.guideAlways.slice(1)];
+  const tips = phrases.guideFor;
+  if (tips?.vision && tips.motor) phrases.guideFor = {...tips,
+    vision:[camera, ...tips.vision.slice(1)], motor:[tap, ...tips.motor.slice(3)]};
+}

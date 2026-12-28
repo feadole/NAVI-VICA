@@ -2,9 +2,36 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "web",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
-  "headers": [{ "source": "/(.*)", "headers": [
-    { "key": "Referrer-Policy", "value": "no-referrer" },
-    { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
-  ] }]
+  "rewrites": [
+    {
+      "source": "/classic/:path*",
+      "destination": "/classic/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/classic",
+      "destination": "/classic/index.html",
+      "permanent": false
+    }
+  ]
 }

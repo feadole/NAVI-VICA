@@ -14,6 +14,9 @@ export const modes = [
 export type Face = typeof modes[number][0];
 export type Action = {setup:number}|{mode:Face}|{channel:"voice"|"vibration"; enabled:boolean}|"list"|"check"|"okay"|"help"|"model"|"medication";
 let receiver: ((action: Action)=>void)|undefined;
+export function resetCompanionCommands() {
+  receiver = undefined;
+}
 export function registerCompanion(fn:(action: Action)=>void) {
   receiver = fn;
   return () => { if (receiver === fn) receiver = undefined; };

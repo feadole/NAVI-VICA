@@ -71,6 +71,12 @@ export function asksForDistance(text: string, route: string) {
 type Handler = (cmd: "start" | "stop" | "read" | "quiet") => void;
 let listener: Handler | undefined;
 let pendingUntil = 0;
+export function resetDistanceCommands() {
+  pendingUntil = 0;
+  const previous = listener;
+  listener = undefined;
+  previous?.("quiet");
+}
 export function queueDistance() { pendingUntil = Date.now()+5000; }
 export function registerDistance(next: Handler) {
   listener = next;

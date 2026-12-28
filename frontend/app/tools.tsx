@@ -9,7 +9,7 @@ import { colors, space } from "../theme";
 const tools = [
   ["Chat", "Speak or type in the same conversation", "chatbubble-ellipses", "/chat"],
   ["Read text", "Scan a page or listen to pasted text", "book", "/read"],
-  ["Account", "Sign in or use VICA as a guest", "person-circle", "/account"],
+  ["Account", "Personalize VICA, switch accounts or sign out", "person-circle", "/account"],
   ["Settings", "Voice, language and on-device chat", "settings", "/settings"],
   ["NAVI-BI", "Try the companion’s face, captions and vibration", "happy", "/navi-bi"],
   ["Navigate", "Find a place or get walking directions", "navigate", "/navigate"],

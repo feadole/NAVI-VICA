@@ -6,6 +6,11 @@ type Handler = { prefill: (draft: Draft) => void; command: (action: Action) => b
 let focused: Handler | undefined;
 let queued: { draft: Draft; current: () => boolean } | undefined;
 
+export function resetMedicineCommands() {
+  queued = undefined;
+  focused = undefined;
+}
+
 // No medicine name is persisted in a route, event, or notification before
 // the user explicitly confirms the draft on the Medicines screen.
 export function prepareMedicine(name: string, hour: number, minute: number) {

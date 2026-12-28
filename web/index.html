@@ -9,11 +9,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="icon" href="icons/icon-192.png">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="on-auth">
 
 <!-- professional icon set: clean strokes, no emoji -->
 <svg hidden xmlns="http://www.w3.org/2000/svg">
@@ -45,27 +45,12 @@
 </svg>
 
 <header class="topbar">
-  <div class="brand">NAVI·VICA</div>
+  <div class="brand"><svg aria-hidden="true" width="25" height="26" viewBox="0 0 25 26"><path d="M2 11v4m5-9v14m5-18v22m5-17v12m5-9v6" stroke="currentColor" stroke-linecap="round" stroke-width="2.6"/></svg>NAVI-VICA</div>
   <div class="top-controls">
     <select id="langSelect" aria-label="Language"></select>
     <button id="acctBtn" class="acct-btn" aria-label="Account" hidden><svg class="svgi"><use href="#i-user"/></svg></button>
   </div>
 </header>
-
-<!-- ============ AUTH: LANDING ============ -->
-<section id="landing" class="view auth" aria-label="Welcome">
-  <div class="scroll auth-scroll">
-    <div class="auth-card hero">
-      <div class="auth-logo">NAVI·VICA</div>
-      <p id="hTagline" class="auth-tag"></p>
-      <ul class="hero-list" id="heroList"></ul>
-      <button id="goSignup" class="btn primary big full">✨ <span id="goSignupLabel"></span></button>
-      <button id="goSignin" class="btn ghost big full">→ <span id="goSigninLabel"></span></button>
-      <p class="cloud-note"></p>
-      <p class="fineprint" id="privacyNote"></p>
-    </div>
-  </div>
-</section>
 
 <!-- ============ AUTH: SIGN UP ============ -->
 <section id="signup" class="view auth" aria-label="Create account">
@@ -81,42 +66,42 @@
 
       <!-- 1 name -->
       <div class="wstep" data-step="1">
-        <label class="fl" id="lbName"></label>
+        <label class="fl" id="lbName" for="suName"></label>
         <input id="suName" class="field full big-field" type="text" autocomplete="name">
       </div>
 
       <!-- 2 email / phone -->
       <div class="wstep" data-step="2" hidden>
-        <label class="fl" id="lbEmail"></label>
+        <label class="fl" id="lbEmail" for="suEmail"></label>
         <input id="suEmail" class="field full" type="email" autocomplete="email" inputmode="email">
-        <label class="fl" id="lbPhone"></label>
+        <label class="fl" id="lbPhone" for="suPhone"></label>
         <input id="suPhone" class="field full" type="tel" autocomplete="tel" inputmode="tel">
         <p class="note" id="suContactNote"></p>
       </div>
 
       <!-- 3 password -->
       <div class="wstep" data-step="3" hidden>
-        <label class="fl" id="lbPw"></label>
+        <label class="fl" id="lbPw" for="suPw"></label>
         <div class="pw-wrap">
           <input id="suPw" class="field full" type="password" autocomplete="new-password">
-          <button type="button" class="pw-eye" data-eye="suPw" aria-label="Show password">👁</button>
+          <button type="button" class="pw-eye" data-eye="suPw" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button>
         </div>
         <div class="pw-meter"><span id="pwBar"></span></div>
-        <label class="fl" id="lbPw2"></label>
+        <label class="fl" id="lbPw2" for="suPw2"></label>
         <div class="pw-wrap">
           <input id="suPw2" class="field full" type="password" autocomplete="new-password">
-          <button type="button" class="pw-eye" data-eye="suPw2" aria-label="Show password">👁</button>
+          <button type="button" class="pw-eye" data-eye="suPw2" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button>
         </div>
       </div>
 
       <!-- 4 security questions -->
       <div class="wstep" data-step="4" hidden>
-        <label class="fl" id="lbQ1"></label>
+        <label class="fl" id="lbQ1" for="suQ1"></label>
         <select id="suQ1" class="field full"></select>
-        <input id="suA1" class="field full" type="text" autocomplete="off">
-        <label class="fl" id="lbQ2"></label>
+        <input id="suA1" aria-labelledby="lbQ1 suQ1" class="field full" type="text" autocomplete="off">
+        <label class="fl" id="lbQ2" for="suQ2"></label>
         <select id="suQ2" class="field full"></select>
-        <input id="suA2" class="field full" type="text" autocomplete="off">
+        <input id="suA2" aria-labelledby="lbQ2 suQ2" class="field full" type="text" autocomplete="off">
       </div>
 
       <!-- 5 conditions -->
@@ -126,29 +111,29 @@
 
       <!-- 6 details -->
       <div class="wstep" data-step="6" hidden>
-        <label class="fl" id="lbDob"></label>
+        <label class="fl" id="lbDob" for="suDob"></label>
         <input id="suDob" class="field full" type="date">
-        <label class="fl" id="lbHome"></label>
+        <label class="fl" id="lbHome" for="suHome"></label>
         <input id="suHome" class="field full" type="text" autocomplete="street-address">
-        <label class="fl" id="lbBlood"></label>
+        <label class="fl" id="lbBlood" for="suBlood"></label>
         <input id="suBlood" class="field full" type="text">
-        <label class="fl" id="lbAllergy"></label>
+        <label class="fl" id="lbAllergy" for="suAllergy"></label>
         <input id="suAllergy" class="field full" type="text">
-        <label class="fl" id="lbMeds"></label>
+        <label class="fl" id="lbMeds" for="suMeds"></label>
         <input id="suMeds" class="field full" type="text">
       </div>
 
       <!-- 7 emergency contact -->
       <div class="wstep" data-step="7" hidden>
-        <label class="fl" id="lbEcName"></label>
+        <label class="fl" id="lbEcName" for="suEcName"></label>
         <input id="suEcName" class="field full" type="text">
-        <label class="fl" id="lbEcPhone"></label>
+        <label class="fl" id="lbEcPhone" for="suEcPhone"></label>
         <input id="suEcPhone" class="field full" type="tel" inputmode="tel">
-        <label class="fl" id="lbEcRel"></label>
+        <label class="fl" id="lbEcRel" for="suEcRel"></label>
         <input id="suEcRel" class="field full" type="text">
       </div>
 
-      <p class="err" id="suErr" hidden></p>
+      <p class="err" role="alert" id="suErr" hidden></p>
       <button id="suNext" class="btn primary big full">→ <span id="suNextLabel"></span></button>
       <button id="suSkip" class="linkbtn" hidden></button>
       <button id="suToSignin" class="linkbtn"></button>
@@ -157,29 +142,30 @@
 </section>
 
 <!-- ============ AUTH: SIGN IN ============ -->
-<section id="signin" class="view auth" aria-label="Sign in">
+<section id="signin" class="view auth active" aria-labelledby="siTitle">
   <div class="scroll auth-scroll">
     <div class="auth-card">
       <div class="auth-head">
-        <button id="siBack" class="mini-back" aria-label="Back">‹</button>
-        <div class="auth-logo sm">NAVI·VICA</div>
+        <h2 id="siTitle">Welcome back</h2>
+        <button type="button" class="btn" id="siListen">
+          <svg aria-hidden="true" class="svgi" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+          <span id="siListenLabel">Listen</span>
+        </button>
       </div>
-      <h2 id="siTitle"></h2>
-      <p id="siHint" class="note"></p>
-      <div id="siQuick" class="acct-list"></div>
-      <label class="fl" id="lbSiId"></label>
-      <input id="siId" class="field full" type="text" autocomplete="username" inputmode="email">
-      <label class="fl" id="lbSiPw"></label>
+      <p id="siHint" class="note">Sign in with your email or phone number.</p>
+      <label class="fl" id="lbSiId" for="siId">Email or phone number</label>
+      <input id="siId" autocapitalize="none" spellcheck="false" class="field full" type="text" autocomplete="username" inputmode="email">
+      <label class="fl" id="lbSiPw" for="siPw">Password</label>
       <div class="pw-wrap">
         <input id="siPw" class="field full" type="password" autocomplete="current-password">
-        <button type="button" class="pw-eye" data-eye="siPw" aria-label="Show password">👁</button>
+        <button type="button" class="pw-eye" data-eye="siPw" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button>
       </div>
-      <label class="remember"><input type="checkbox" id="siRemember" checked><span id="lbRemember"></span></label>
-      <p class="err" id="siErr" hidden></p>
-      <button id="siGo" class="btn primary big full">→ <span id="siGoLabel"></span></button>
-      <button id="siForgot" class="linkbtn"></button>
-      <button id="siToSignup" class="linkbtn"></button>
+      <p class="err" role="alert" id="siErr" hidden></p>
+      <button id="siGo" type="button" class="btn primary big full"><span id="siGoLabel">Sign in</span></button>
+      <button id="siToSignup" class="btn ghost big full">Create a new account</button>
+      <button id="siForgot" class="linkbtn">Forgot your password?</button>
       <p class="cloud-note"></p>
+      <!-- mobile-link -->
     </div>
   </div>
 </section>
@@ -196,34 +182,34 @@
 
       <div class="wstep" data-fstep="1">
         <p id="fgHint1" class="note"></p>
-        <label class="fl" id="lbFgId"></label>
+        <label class="fl" id="lbFgId" for="fgId"></label>
         <input id="fgId" class="field full" type="text" inputmode="email">
       </div>
 
       <div class="wstep" data-fstep="2" hidden>
         <p id="fgHint2" class="note"></p>
-        <label class="fl" id="fgQ1Label"></label>
+        <label class="fl" id="fgQ1Label" for="fgA1"></label>
         <input id="fgA1" class="field full" type="text" autocomplete="off">
-        <label class="fl" id="fgQ2Label"></label>
+        <label class="fl" id="fgQ2Label" for="fgA2"></label>
         <input id="fgA2" class="field full" type="text" autocomplete="off">
       </div>
 
       <div class="wstep" data-fstep="3" hidden>
         <p id="fgHint3" class="note"></p>
-        <label class="fl" id="lbFgPw"></label>
+        <label class="fl" id="lbFgPw" for="fgPw"></label>
         <div class="pw-wrap">
           <input id="fgPw" class="field full" type="password" autocomplete="new-password">
-          <button type="button" class="pw-eye" data-eye="fgPw" aria-label="Show password">👁</button>
+          <button type="button" class="pw-eye" data-eye="fgPw" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button>
         </div>
-        <label class="fl" id="lbFgPw2"></label>
+        <label class="fl" id="lbFgPw2" for="fgPw2"></label>
         <div class="pw-wrap">
           <input id="fgPw2" class="field full" type="password" autocomplete="new-password">
-          <button type="button" class="pw-eye" data-eye="fgPw2" aria-label="Show password">👁</button>
+          <button type="button" class="pw-eye" data-eye="fgPw2" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button>
         </div>
       </div>
 
       <p class="sent" id="fgSent" hidden></p>
-      <p class="err" id="fgErr" hidden></p>
+      <p class="err" role="alert" id="fgErr" hidden></p>
       <button id="fgNext" class="btn primary big full">→ <span id="fgNextLabel"></span></button>
       <button id="fgToSignin" class="linkbtn"></button>
     </div>
@@ -240,6 +226,7 @@
       </div>
       <button id="micBtn" class="mic idle" aria-label="Talk to VICA"><svg class="svgi"><use href="#i-mic"/></svg></button>
     </section>
+    <button id="stopListening" class="btn" hidden>Stop listening</button>
     <div class="live-line" id="liveLine" role="status" aria-live="polite"></div>
 
     <!-- pulse and blood pressure, straight from the mockup -->
@@ -491,12 +478,14 @@
 <div class="scroll">
   <div class="acct-hero"><span class="av-big" id="acAvatar">🙂</span><div><div class="acct-name" id="acName"></div><div class="acct-sub" id="acContact"></div></div></div>
 
+  <button id="acSwitch" class="btn primary big full">Switch account</button>
+  <button id="acSignout" class="btn ghost big full"><span id="acSignoutLabel">Sign out</span></button>
   <h3 id="acDetailsTitle"></h3>
-  <label class="fl" id="lbAcName"></label><input id="acFName" class="field full" type="text">
-  <label class="fl" id="lbAcEmail"></label><input id="acEmail" class="field full" type="email" inputmode="email">
-  <label class="fl" id="lbAcPhone"></label><input id="acPhone" class="field full" type="tel" inputmode="tel">
-  <label class="fl" id="lbAcDob"></label><input id="acDob" class="field full" type="date">
-  <label class="fl" id="lbAcHome"></label><input id="acHome" class="field full" type="text">
+  <label class="fl" id="lbAcName" for="acFName"></label><input id="acFName" class="field full" type="text">
+  <label class="fl" id="lbAcEmail" for="acEmail"></label><input id="acEmail" class="field full" type="email" inputmode="email">
+  <label class="fl" id="lbAcPhone" for="acPhone"></label><input id="acPhone" class="field full" type="tel" inputmode="tel">
+  <label class="fl" id="lbAcDob" for="acDob"></label><input id="acDob" class="field full" type="date">
+  <label class="fl" id="lbAcHome" for="acHome"></label><input id="acHome" class="field full" type="text">
   <button id="acSave" class="btn primary big full">💾 <span id="acSaveLabel"></span></button>
 
   <h3 id="acCondTitle"></h3>
@@ -505,16 +494,16 @@
   <button id="acCondSave" class="btn secondary big full">✓ <span id="acCondSaveLabel"></span></button>
 
   <h3 id="acEcTitle"></h3>
-  <label class="fl" id="lbAcEcName"></label><input id="acEcName" class="field full" type="text">
-  <label class="fl" id="lbAcEcPhone"></label><input id="acEcPhone" class="field full" type="tel" inputmode="tel">
+  <label class="fl" id="lbAcEcName" for="acEcName"></label><input id="acEcName" class="field full" type="text">
+  <label class="fl" id="lbAcEcPhone" for="acEcPhone"></label><input id="acEcPhone" class="field full" type="tel" inputmode="tel">
   <button id="acEcSave" class="btn secondary big full">💾 <span id="acEcSaveLabel"></span></button>
 
   <h3 id="acPwTitle"></h3>
-  <label class="fl" id="lbAcOldPw"></label>
-  <div class="pw-wrap"><input id="acOldPw" class="field full" type="password"><button type="button" class="pw-eye" data-eye="acOldPw">👁</button></div>
-  <label class="fl" id="lbAcNewPw"></label>
-  <div class="pw-wrap"><input id="acNewPw" class="field full" type="password"><button type="button" class="pw-eye" data-eye="acNewPw">👁</button></div>
-  <p class="err" id="acErr" hidden></p>
+  <label class="fl" id="lbAcOldPw" for="acOldPw"></label>
+  <div class="pw-wrap"><input id="acOldPw" class="field full" type="password"><button type="button" class="pw-eye" data-eye="acOldPw" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button></div>
+  <label class="fl" id="lbAcNewPw" for="acNewPw"></label>
+  <div class="pw-wrap"><input id="acNewPw" class="field full" type="password"><button type="button" class="pw-eye" data-eye="acNewPw" aria-label="Show password"><svg class="svgi" aria-hidden="true"><use href="#i-eye"/></svg></button></div>
+  <p class="err" role="alert" id="acErr" hidden></p>
   <button id="acPwSave" class="btn secondary big full">🔒 <span id="acPwSaveLabel"></span></button>
 
   <h3 id="acCloudTitle"></h3>
@@ -527,9 +516,6 @@
     <button id="acImport" class="btn secondary big">📥 <span id="acImportLabel"></span></button>
   </div>
 
-  <div class="btn-row">
-    <button id="acSignout" class="btn primary big full">🚪 <span id="acSignoutLabel"></span></button>
-  </div>
   <button id="acDelete" class="btn danger big full">🗑 <span id="acDeleteLabel"></span></button>
 </div></section>
 
@@ -556,12 +542,6 @@
   <button id="panicClose" class="panic-close" aria-label="Close">✕</button>
 </div>
 
-<!-- ============ FLOATING VOICE & CHAT (welcome screens) ============ -->
-<div class="float-side">
-  <button id="floatMic" class="float-btn float-mic" aria-label="Talk to VICA"><svg class="svgi"><use href="#i-mic"/></svg></button>
-  <button id="floatChat" class="float-btn" aria-label="Chat with VICA"><svg class="svgi"><use href="#i-chat"/></svg></button>
-</div>
-
 <!-- ============ BOTTOM BAR — Home · Health · Chat · Repeat (one mic per screen) ============ -->
 <nav class="bottombar" aria-label="Quick bar">
   <button id="barHome" class="bar-btn"><svg class="ico"><use href="#i-home"/></svg><span id="barHomeLabel"></span></button>
@@ -570,10 +550,15 @@
   <button id="barRepeat" class="bar-btn"><svg class="ico"><use href="#i-repeat"/></svg><span id="barRepeatLabel"></span></button>
 </nav>
 
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js"></script>
+<script async src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="config.js"></script>
+<script>
+if (window.VICA_CONFIG?.SUPABASE_URL && window.VICA_CONFIG?.SUPABASE_ANON_KEY) {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"><\/script>');
+}
+</script>
 <script>
 /* boot watchdog: if nothing rendered within 4 seconds (a bad cache, a
    half-loaded script), reload once for a clean start */
@@ -586,7 +571,6 @@ setTimeout(function(){
   }catch(e){}
 }, 4000);
 </script>
-<script src="config.js"></script>
 <script src="cloud.js"></script>
 <script src="sync.js"></script>
 <script src="i18n.js"></script>

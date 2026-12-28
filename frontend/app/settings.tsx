@@ -61,7 +61,7 @@ export default function SettingsScreen() {
         <Row title={profile.name || "Personalize Home"} subtitle="Edit name and favorite tool"
           onPress={() => router.push("/setup")} right={next}
           icon={<Ionicons name="person" size={22} color={colors.terraDeep} />} />
-        <Row title="Account" subtitle="Sign in or switch profile" right={next} onPress={() => router.navigate("/account")} />
+        <Row title="Account" subtitle="Switch accounts or sign out" right={next} onPress={() => router.navigate("/account")} />
         <Card style={styles.section}>
           <SectionLabel>Button feedback</SectionLabel>
           <View style={styles.controlRow}>

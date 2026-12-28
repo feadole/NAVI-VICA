@@ -1,13 +1,8 @@
-# NAVI-VICA — turning on cloud accounts
+# Original NAVI-VICA web accounts
 
-The app works **immediately with no setup** — accounts are saved on the device.
-Follow these steps only when you want people to sign in from any phone or computer,
-with real password-reset emails and automatic backup.
+In a combined build, choose **Use the original web app** or open `/classic/index.html`. This client requires a password before opening any tools. It has its own account store, separate from [mobile sign-in](../frontend/docs/sign-in.md). Sign in or create a device account here without a cloud connection. Switch accounts or sign out using **My account**. Use the same device, browser and exact web origin to return.
 
-Everything below is on Supabase's free tier.
-
----
-
+The steps below are optional. They configure cloud accounts and syncing for the original web app.
 ## 1. Create the project
 
 1. Go to **supabase.com** → *Start your project* → sign in with GitHub.
@@ -53,7 +48,7 @@ Open `config.js` in the app folder and fill it in:
 window.VICA_CONFIG = {
   SUPABASE_URL: "https://YOURPROJECT.supabase.co",
   SUPABASE_ANON_KEY: "eyJhbGciOi...",
-  SITE_URL: "https://navi-vica.vercel.app"
+  SITE_URL: "https://YOUR_DOMAIN/classic/index.html"
 };
 ```
 
@@ -66,40 +61,18 @@ Supabase → **Authentication → URL Configuration**.
 Set *Site URL* to your Vercel address and add it under *Redirect URLs* too.
 Without this, reset links will bounce.
 
-## 5. Two choices about friction
+## 5. Confirm sign-in and recovery
 
-**Email confirmation.** Supabase asks new users to confirm their email by default.
-For elderly users that extra step causes drop-off. Under
-**Authentication → Providers → Email**, you can switch *Confirm email* off so people
-are signed in the moment they register. The app handles either setting — if
-confirmation stays on, it says so kindly and lets them keep using the app meanwhile.
+Enable email confirmation and configure the allowed return address for this deployment. A user waiting for confirmation returns to sign-in. Use the provider’s configured phone authentication only when available. Ensure that each confirmation and recovery link returns to the original client, including the `/classic/index.html` path for the combined deployment.
 
-**Phone sign-in.** Signing in with a phone number needs an SMS provider (Twilio,
-MessageBird, Vonage), which costs money. Under **Authentication → Providers → Phone**
-you can enable a provider and turn *Confirm phone* off to allow phone + password
-sign-in without sending codes. If you skip this, phone numbers are still saved on the
-profile and work for device sign-in — people just use email for the cloud.
+## 6. Check a review deployment
 
-## 6. Deploy
-
-Upload the whole folder to Vercel as before. That's it.
-
----
-
-## How it behaves
-
-| Situation | What happens |
-|---|---|
-| Cloud configured, online | Real account; signs in on any device; data synced automatically |
-| Cloud configured, offline | Everything keeps working; changes queue and upload when signal returns |
-| Cloud not configured | Device accounts, exactly as before; transfer code moves them |
-| New phone, first sign-in | Needs internet once, then works offline afterwards |
-| Forgot password (email) | Real reset email with a link |
-| Forgot password (offline / no email) | Falls back to the two security questions |
+1. Use test accounts. Sign out, reload, and confirm the screen contains no account names or records. A previous remembered session must not start listening.
+2. Sign in, enter a note, set up a reminder and change a preference. Switch to a different account. Confirm that none of the first person’s data appears. Returning to the first profile should restore its own settings.
+3. Test password changes, recovery, simultaneous tabs and loss of connectivity. Online cloud sign-in requires valid provider credentials. A cached password may work offline for a previously used profile. An online rejection must never unlock the cached profile.
 
 ## Privacy
 
-Camera frames and microphone audio are **never** uploaded — all vision and speech
-processing happens on the device. Only what the person typed or chose is synced:
-their name, contact details, conditions, reminders, contacts, notes and settings.
-Passwords are never stored anywhere in readable form.
+The original web client hashes device passwords and security answers. Its profile and care records use ordinary local storage. A transfer code can contain personal details and authentication data. Treat it as sensitive. Automatic access by a spoken name has been retired. Records from those earlier profiles remain on the device.
+
+Camera recognition runs locally. Voice recognition may send audio to the browser’s speech provider. Map providers receive route searches and locations. If configured, cloud sync sends selected account details and changes to Supabase. An optional backend can receive chat requests. Use fictional test data until the configuration and access policies have been reviewed.

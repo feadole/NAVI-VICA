@@ -1,8 +1,21 @@
 # Account setup for NAVI-VICA
 
-The mobile client uses the same Supabase account service described in the repository’s web/SETUP.md. Existing local-only website accounts remain on their original device. A user can continue as a guest without any sign-in service. The app stores guest and signed-in profiles separately on each device. Signing in on another phone does not transfer local history, contacts, medicines or readings.
+## First use
+
+The sign-in screen is the only public screen. Select **Listen** for spoken instructions. A new user chooses **Create account**, enters their preferred name, an email and a unique password of at least eight characters. The microphone stays off while credentials are on screen. Personalize the first shortcut, voice and feedback through **My account**.
+
+Use **My account → Switch account** to return to a blank sign-in form or choose **Sign out** at the end of a session. Switching clears the current conversation and pending tool requests. Switching also locks other active browser tabs using this device profile on the same web origin. Returning users unlock their own records. Prior guest data and the original website’s local accounts are separate. No new account inherits those records.
+
+## Device accounts
+
+Device sign-in works without a cloud service. The address is a local identifier. It is never sent for verification. Use the same installation or the same browser profile and exact web origin on the next visit. Reloading the page or restarting the app requires entering the password again. Private browsing, uninstalling, clearing storage, eviction of site data or loss of the device can remove access to these accounts. **There is no password recovery or cross-device sync for a device account.**
+
+The registry uses IndexedDB in a secure browser context or SecureStore on native devices. Each account stores a random data key and name inside an encrypted envelope. A salted password derivation uses PBKDF2-HMAC-SHA256 with 600,000 iterations. The app encrypts the envelope and profile records with AES-256-GCM using independent keys and fresh nonces. Unlocked keys stay in memory. A failed read blocks profile access to prevent overwriting records with an empty state. A failed save shows an error and offers a retry before leaving.
 
 ## Connect an existing project
+
+The mobile client can use the Supabase account service described in the repository’s web/SETUP.md. When configured, the app offers connected sign-in and a separate device account option. An existing connected session can be restored. Contacts, medicines, settings and readings remain local even for connected accounts. A verified identity does not transfer records between devices or merge local accounts. Cloud account profile records use ordinary app storage and do not use the device account password encryption.
+
 
 1. Set these client variables in frontend/.env.local or the build service. Replace the example values with the intended project’s public settings. Never place a service-role key, a secret key or an OAuth client secret in Expo configuration.
 

@@ -1,21 +1,19 @@
 /* ===================================================================
    NAVI-VICA v5 — voice-first care companion.
-   All vision runs on-device (YOLOv9 ONNX). Nothing leaves the phone
-   except map/place lookups and links you deliberately open.
+   Vision and OCR are processed locally. Browser speech recognition, maps
+   and optional connected services may use the network.
    =================================================================== */
 "use strict";
 
 /* ---------- signed-in account (auth.js owns the store) ---------- */
-const GLS = (k,d) => { try{ const v=localStorage.getItem(k); return v===null?d:v; }catch(e){ return d; } };
-const GSAVE = (k,v) => { try{ localStorage.setItem(k,v); }catch(e){} };
 let CURRENT = "";        // active account id
 let ACCT = null;         // active account object
 const acct = () => ACCT;
 
 /* per-account storage: every key is namespaced by the signed-in person */
-const PFX = () => "nv." + (CURRENT || "guest") + ".";
-const LS = (k, d) => { try { const v = localStorage.getItem(PFX()+k); return v===null?d:v; } catch(e){ return d; } };
-const save = (k,v) => { try{ localStorage.setItem(PFX()+k, v);
+const PFX = () => "nv." + CURRENT + ".";
+const LS = (k, d) => { if (!CURRENT) return d; try { const v = localStorage.getItem(PFX()+k); return v===null?d:v; } catch(e){ return d; } };
+const save = (k,v) => { if (!CURRENT) return; try{ localStorage.setItem(PFX()+k, v);
   if (window.SYNC && CURRENT) SYNC.noteLocalChange(); }catch(e){} };
 
 const S = {
@@ -26,7 +24,7 @@ const S = {
 function loadS(){
   S.lang = LS("nv.lang", S.lang);
   S.profile = LS("nv.profile","vision");
-  S.conf = parseInt(LS("nv.conf","45"),10);
+  S.conf = Math.max(50,parseInt(LS("nv.conf","50"),10) || 50);
   S.model = LS("nv.model","t");
   S.verb = LS("nv.verb","brief");
   S.rate = parseInt(LS("nv.rate","95"),10);
@@ -55,6 +53,16 @@ const objName = (c) => S.lang === "ru" ? (OBJ_RU[c]||c) : c;
 const colourName = (c) => S.lang === "ru" ? (COLOURS_RU[c]||c) : (COLOURS_EN[c]||c);
 
 const $ = (id) => document.getElementById(id);
+// Authentication controls and the language picker are the only controls
+// available before a successful sign-in, even through keyboard shortcuts.
+for (const type of ["click", "keydown", "change", "submit"]){
+  document.addEventListener(type, ev=>{
+    if (CURRENT || ev.target.closest?.(".view.auth, #langSelect")) return;
+    if (ev.target.closest?.(".view, button, input, select, a, textarea")){
+      ev.preventDefault(); ev.stopImmediatePropagation();
+    }
+  }, true);
+}
 const el = {};
 "langSelect profileSelect greetText statusDot statusText micBtn liveLine barHome barHomeLabel barRepeat barRepeatLabel \
 barHealth barHealthLabel barChat barChatLabel \
@@ -111,7 +119,19 @@ const HOME_FOR = {
 };
 
 /* ---------- event log (for the doctor summary) ---------- */
-let LOG = JSON.parse(LS("nv.log","[]"));
+// Render typed, imported and synchronized values literally.
+function recordText(parent,title,detail){
+  const main=document.createElement("div");
+  main.className="main";
+  for (const [style,value] of [["t1",title],["t2",detail]]){
+    const line=document.createElement("div");
+    line.className=style;
+    line.textContent=value;
+    main.append(line);
+  }
+  parent.append(main);
+}
+let LOG = [];
 function logEvent(kind, detail){
   LOG.push({t:Date.now(), kind, detail:detail||""});
   if (LOG.length > 500) LOG = LOG.slice(-500);
@@ -119,11 +139,20 @@ function logEvent(kind, detail){
 }
 
 /* ---------- view routing ---------- */
-let currentView = "home";
+let currentView = "";
 function openView(id){
+  if (!CURRENT || !$(id)?.matches(".view:not(.auth)")) return;
+  if (id !== "nav" && currentView === "nav") stopNav(false);
+  if (id !== "read" && currentView === "read") stopRead();
+  if (id !== "detect" && currentView === "detect") stopDetect(false);
+  if (id !== "captions" && captionsOn) stopCaptions(false);
+  if (id === "account") stopVoice();
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   const v = $(id); if (!v) return;
   v.classList.add("active"); currentView = id;
+  const stopButton = $("stopListening");
+  if (id === "home") el.liveLine.before(stopButton);
+  else v.querySelector(".phead")?.after(stopButton);
   document.body.classList.toggle("on-auth", v.classList.contains("auth"));
   /* the bottom bar shows where you are */
   const barFor = { home:"barHome", vitals:"barHealth", chat:"barChat" };
@@ -136,13 +165,10 @@ function openView(id){
   if (id === "symptoms"){ renderSymChips(); renderSym(); }
   if (id === "account" && window.AUTH){ AUTH.renderAccount(); }
   if (id === "help") renderHelp();
-  if (id !== "detect" && detecting) stopDetect(false);
-  if (id !== "read" && readStream) stopRead();
 }
 document.querySelectorAll("[data-open]").forEach(b => b.addEventListener("click", ()=>openView(b.dataset.open)));
 document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", ()=>{
-  /* a guest exploring chat or voice from the welcome screen goes back there */
-  if (window.AUTH && !AUTH.current()){ AUTH.start(); return; }
+  if (!CURRENT) return;
   openView("home"); speakAck(T("barHome"));
 }));
 el.barHome.addEventListener("click", ()=>openView("home"));
@@ -170,10 +196,6 @@ function chime(){ tone(523,0.5,0); setTimeout(()=>tone(659,0.6,0),260); buzz(HAP
 
 /* ---------- speech out ---------- */
 let voices = [];
-const loadVoices = () => { voices = speechSynthesis.getVoices(); populateVoicePicker(); };
-loadVoices();
-if (speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = loadVoices;
-
 /* Pick the most natural-sounding voice the device offers for a language.
    Modern systems ship neural/natural voices — prefer those over the old
    robotic defaults. A person can still override per language in Settings. */
@@ -189,7 +211,7 @@ function voicesFor(code){
 function bestVoice(code){
   const cands = voicesFor(code);
   if (!cands.length) return null;
-  const saved = GLS("nv.voice." + code.split("-")[0], "");
+  const saved = LS("nv.voice." + code.split("-")[0], "");
   if (saved){ const v = cands.find(x=>x.name===saved); if (v) return v; }
   for (const rx of VOICE_QUALITY){ const v = cands.find(x=>rx.test(x.name)); if (v) return v; }
   return cands[0];
@@ -197,7 +219,7 @@ function bestVoice(code){
 function populateVoicePicker(){
   const sel = document.getElementById("voiceSelect");
   if (!sel) return;
-  const code = (window.I18N && I18N[S.lang] && I18N[S.lang].tts) || "en-US";
+  const code = I18N[S.lang]?.tts || "en-US";
   const cands = voicesFor(code);
   sel.innerHTML = "";
   const chosen = bestVoice(code);
@@ -210,8 +232,21 @@ function populateVoicePicker(){
   sel.disabled = !cands.length;
 }
 
+// WebKit can return voices synchronously. Initialize the ranking and picker
+// before querying speech services, even when no voiceschanged event follows.
+function loadVoices(){
+  try { voices = speechSynthesis.getVoices(); }
+  catch { voices = []; }
+  populateVoicePicker();
+}
+if (window.speechSynthesis){
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
+}
+
 let speaking = false, lastSpoken = "";
 function setMic(state){
+  if ($("stopListening")) $("stopListening").hidden = !wantListen;
   el.micBtn.className = "mic " + state;
   el.statusDot.style.background = state==="listen" ? "var(--green)" : state==="speak" ? "var(--red)" : "var(--terra)";
   el.statusText.textContent = state==="listen" ? T("statusListening") : state==="speak" ? T("statusSpeaking") : T("statusIdle");
@@ -241,13 +276,18 @@ function unlockTTS(){
 document.body.addEventListener("pointerdown", unlockTTS, true);
 document.body.addEventListener("touchstart", unlockTTS, true);
 
+let speechRequest = 0;
 function speak(text, opts){
   opts = opts || {};
   if (!text) return;
-  lastSpoken = text;
-  el.liveLine.textContent = text;
+  const request = ++speechRequest;
+  if (CURRENT && !opts.control){
+    lastSpoken = text;
+    el.liveLine.textContent = text;
+  }
   if (opts.mirror !== false) addBubble("vica", text);
   try{
+    stopSynthKeepalive();
     speechSynthesis.cancel();
     speechSynthesis.resume();   /* iOS can wedge in a paused state — always clear it */
     /* phones speak in short thought-sized pieces — natural pauses without
@@ -258,8 +298,15 @@ function speak(text, opts){
     parts.forEach((p, i)=>{
       p = p.trim(); if (!p) return;
       const u = utter(p);
-      if (i === 0) u.onstart = () => { speaking = true; pauseListening(); setMic("speak"); startSynthKeepalive(); };
-      if (i === parts.length - 1) u.onend = u.onerror = () => { stopSynthKeepalive(); speaking = false; setMic("idle"); setTimeout(resumeListening, 300); };
+      if (i === 0) u.onstart = () => {
+        if (request !== speechRequest) return;
+        speaking = true; pauseListening(); setMic("speak"); startSynthKeepalive();
+      };
+      if (i === parts.length - 1) u.onend = u.onerror = () => {
+        if (request !== speechRequest) return;
+        stopSynthKeepalive(); speaking = false; setMic("idle");
+        setTimeout(()=>{ if (request === speechRequest) resumeListening(); },300);
+      };
       speechSynthesis.speak(u);
     });
   }catch(e){ speaking = false; }
@@ -271,12 +318,27 @@ function startSynthKeepalive(){
   synthKeepalive = setInterval(()=>{ try{ speechSynthesis.resume(); }catch(e){} }, 5000);
 }
 function stopSynthKeepalive(){ if (synthKeepalive){ clearInterval(synthKeepalive); synthKeepalive = null; } }
-/* short acknowledgement that does NOT stop the microphone */
+/* Control labels never become chat entries or replace the last answer. */
 function speakAck(text){
-  lastSpoken = text; el.liveLine.textContent = text; addBubble("vica", text);
-  try{ speechSynthesis.resume(); speechSynthesis.speak(utter(text, 105)); }catch(e){}
+  if (CURRENT) speak(text,{control:true,mirror:false});
 }
+// Use only the button's own public label. Skip any control whose action
+// already gives feedback and never read field values, notes or contacts.
+document.addEventListener("click", event => {
+  const button = event.target.closest("button");
+  if (!button || button.disabled || button.matches("#micBtn,#siListen,#stopListening,.aac,.tile,[data-back]")) return;
+  const label = button.getAttribute("aria-label") ||
+    (button.id && button.matches(".btn,.linkbtn,.bar-btn") ? button.textContent.trim() : "");
+  const before = speechRequest;
+  if (!label || label.length > 90) return;
+  setTimeout(()=>{
+    if (before !== speechRequest || captionsOn || !button.isConnected) return;
+    if (!CURRENT && !button.closest(".auth")) return;
+    speak(label,{control:true,mirror:false});
+  },0);
+},true);
 function addBubble(who, text){
+  if (!CURRENT) return;
   const d = document.createElement("div");
   d.className = "bubble " + who; d.textContent = text;
   el.chatLog.append(d);
@@ -287,24 +349,46 @@ function addBubble(who, text){
 /* ---------- listening: wake word + command ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, mode = "off", wantListen = false;
+function canListen(){ return CURRENT && currentView !== "account" && !document.hidden; }
+function stopVoice(){
+  ++speechRequest;
+  wantListen = false; followUp = false; noteCapture = false;
+  killRec(); mode = "off";
+  if (captionsOn) stopCaptions(false);
+  window.speechSynthesis?.cancel();
+  speaking = false;
+  stopSynthKeepalive();
+  setMic("idle");
+}
+$("stopListening")?.addEventListener("click", ()=>{ stopVoice(); speak(T("stopped")); });
+$("siListen")?.addEventListener("click", ()=>{
+  const instructions = S.lang === "en" ? "Enter your email address or phone number and your password. Choose Sign in, or create an account on your first visit. The microphone stays off during sign-in."
+    : S.lang === "ru" ? "Введите электронную почту или номер телефона и пароль. Нажмите Войти или создайте новый аккаунт. Микрофон выключен."
+    : ["siTitle","siHint","siGo","siToSignup"].map(id=>$(id)?.textContent).filter(Boolean).join(". ");
+  speak(instructions, {mirror:false});
+});
 /* every way a microphone mishears her name still wakes her */
 const WAKE_RX = /(vica|vika|veca|vicka|veeka|weka|wika|viika|weaker|wicker|wicca|vicar|because a|викк?а|вика|віка|фика|фіка|ヴィカ|ビカ|びか|维卡|薇卡|微卡|비카|비까|वीका|विका|فيكا|ویکا|βίκα)/i;
 
 function killRec(){ if(!rec) return; try{ rec.onresult=rec.onend=rec.onerror=null; }catch(e){} try{ rec.abort(); }catch(e){} rec=null; }
-function pauseListening(){ if (mode==="cmd") return; killRec(); mode = wantListen ? "paused" : "off"; }
+function pauseListening(){
+  if (mode==="cmd") followUp = true;
+  killRec(); mode = wantListen ? "paused" : "off";
+}
 /* A conversation, not a walkie-talkie: right after VICA answers, the mic
    opens for the reply — no need to say the wake word between turns. If
    the person stays quiet, she settles back to waiting for "Hey VICA". */
 let followUp = false;
 function resumeListening(){
+  if (!canListen()) return;
   if (!(wantListen && !speaking && mode!=="cmd" && !captionsOn)) return;
   if (followUp){ followUp = false; startCommand(true); }
   else startWake();
 }
 
 function startWake(){
-  if (!SR || captionsOn) return;
-  killRec(); mode = "wake"; setMic("idle");
+  if (!canListen() || !wantListen || !SR || captionsOn || speaking || mode === "cmd") return;
+  killRec(); mode = "wake"; setMic("listen");
   wakeStarted = Date.now();
   try{
     rec = new SR();
@@ -313,14 +397,14 @@ function startWake(){
     rec.onresult = (e) => {
       let txt = "";
       for (let i=e.resultIndex;i<e.results.length;i++) txt += e.results[i][0].transcript + " ";
-      if (WAKE_RX.test(txt)){
+      if (e.results[e.results.length-1]?.isFinal && WAKE_RX.test(txt)){
         const after = txt.split(WAKE_RX).pop().trim();
         killRec();
         if (after && after.length > 3){ addBubble("user", after); handle(after); }
-        else { startCommand(); speakAck(T("yes")); }   /* answers AND keeps listening */
+        else { followUp = true; mode = "paused"; speakAck(T("yes")); }
       }
     };
-    rec.onerror = (e) => { if (e.error === "not-allowed"){ wantListen = false; el.liveLine.textContent = T("micBlocked"); } };
+    rec.onerror = (e) => { if (["not-allowed","service-not-allowed","audio-capture"].includes(e.error)){ stopVoice(); el.liveLine.textContent = T("micBlocked"); } };
     rec.onend = () => {
       if (mode==="wake" && wantListen && !speaking && !captionsOn){
         /* a session that dies instantly means the mic is being fought over —
@@ -328,7 +412,7 @@ function startWake(){
         if (Date.now() - wakeStarted < 1500) {
           wakeRetryDelay = Math.min(wakeRetryDelay * 2, 4000);
           wakeRetryCount++;
-          if (wakeRetryCount >= 10) { wantListen = false; el.liveLine.textContent = T("micBlocked"); return; }
+          if (wakeRetryCount >= 10) { stopVoice(); el.liveLine.textContent = T("micBlocked"); return; }
         } else {
           wakeRetryDelay = 350; wakeRetryCount = 0;
         }
@@ -340,15 +424,16 @@ function startWake(){
 }
 let wakeRetryDelay = 350, wakeStarted = 0, wakeRetryCount = 0;
 function startCommand(quiet){
-  if (!SR) return;
+  if (!canListen() || !wantListen || !SR || captionsOn) return;
   killRec(); mode = "cmd"; setMic("listen");
   try{
     rec = new SR();
     rec.continuous = false; rec.interimResults = true;
     rec.lang = I18N[S.lang].tts || "en-US";
+    const active = rec;
     let fin = "", timer = null;
     /* speech adaptation: allow long pauses for slow or tremulous speech */
-    const arm = () => { clearTimeout(timer); timer = setTimeout(()=>{ try{ rec.stop(); }catch(e){} }, 7000); };
+    const arm = () => { clearTimeout(timer); timer = setTimeout(()=>{ try{ active.stop(); }catch(e){} }, 7000); };
     rec.onresult = (e) => {
       arm();
       for (let i=e.resultIndex;i<e.results.length;i++){
@@ -356,7 +441,13 @@ function startCommand(quiet){
         if (e.results[i].isFinal) fin = e.results[i][0].transcript.trim();
       }
     };
-    rec.onerror = () => { setMic("idle"); mode="off"; keepListening(); };
+    rec.onerror = e => {
+      clearTimeout(timer);
+      if (["not-allowed","service-not-allowed","audio-capture"].includes(e.error)){
+        stopVoice(); el.liveLine.textContent = T("micBlocked"); return;
+      }
+      setMic("idle"); mode="off"; keepListening();
+    };
     rec.onend = () => {
       clearTimeout(timer); setMic("idle"); mode = "off";
       if (fin){ addBubble("user", fin); handle(fin); }
@@ -364,7 +455,7 @@ function startCommand(quiet){
       keepListening();
     };
     rec.start(); arm();
-  }catch(e){ setMic("idle"); mode="off"; }
+  }catch(e){ stopVoice(); el.liveLine.textContent = T("micBlocked"); }
 }
 /* VICA never stops paying attention: after every command, reply or error
    the wake-word ear comes back on its own (unless the mic was blocked). */
@@ -372,8 +463,14 @@ function keepListening(){
   setTimeout(()=>{ if (wantListen && !speaking && mode==="off" && !captionsOn) startWake(); }, 500);
 }
 function micTap(){
-  wantListen = true; GSAVE("nv.listen","1"); ac();
-  if (speaking){ speechSynthesis.cancel(); speaking = false; }
+  if (!canListen()) return;
+  if (!SR){
+    openView("chat");
+    speak(S.lang === "ru" ? "Голосовой ввод недоступен. Напишите мне." : "Speech input is unavailable in this browser. You can type to me here.");
+    return;
+  }
+  wantListen = true; wakeRetryCount = 0; ac();
+  if (speaking){ ++speechRequest; speechSynthesis.cancel(); stopSynthKeepalive(); speaking = false; }
   if (mode === "cmd") return;
   startCommand();
 }
@@ -403,7 +500,7 @@ async function loadModel(){
   ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/";
   session = await ort.InferenceSession.create(YOLO_MODELS[S.model], {executionProviders:["wasm"], graphOptimizationLevel:"all"});
   sessionModel = S.model; inputName = session.inputNames[0];
-  speak(T("modelReady"));
+  if (CURRENT && currentView === "detect" && !el.detStop.hidden) speak(T("modelReady"));
   return session;
 }
 let lastLuma = 255;
@@ -488,17 +585,9 @@ function nearPerson(d,persons){
 function dirOf(d,W){ const cx=(d.bbox[0]+d.bbox[2]/2)/W; return cx<0.36?"left":cx>0.64?"right":"ahead"; }
 const dirWord = (x)=> x==="left"?T("dirLeft"):x==="right"?T("dirRight"):T("dirAhead");
 const panOf = (x)=> x==="left"?-0.8:x==="right"?0.8:0;
-function metersOf(d,W,H){
-  const fr = Math.max(d.bbox[2]/W, d.bbox[3]/H);
-  return Math.round(Math.min(12, Math.max(0.3, 0.85/Math.max(fr,0.07)))*10)/10;
-}
-function distPhrase(m){
-  if (m < 0.9) return T("stepsClose",{cm:Math.round(m*100)});
-  return T("stepsWord",{m:Math.round(m), s:Math.max(1,Math.round(m/0.75))});
-}
-/* honest uncertainty */
-const leadFor = (score)=> score < 0.58 ? T("maybe") : T("sure");
-
+// A two-dimensional bounding box has no real-world scale. The classic
+// camera describes positions in the image only. Never infer a clear path.
+const guidance = (english, russian) => S.lang === "ru" ? russian : english;
 /* dominant colour inside a box (for clothing / object colour) */
 function boxColour(d,W,H){
   try{
@@ -528,25 +617,8 @@ function boxColour(d,W,H){
     return "pink";
   }catch(e){ return null; }
 }
-/* traffic-light state by sampling the brightest third of its box */
-function trafficState(d){
-  try{
-    const c=document.createElement("canvas"); c.width=12; c.height=30;
-    c.getContext("2d").drawImage(el.video, d.bbox[0], d.bbox[1], d.bbox[2], d.bbox[3], 0,0,12,30);
-    const p=c.getContext("2d").getImageData(0,0,12,30).data;
-    let topR=0, botG=0;
-    for (let y=0;y<30;y++) for (let x=0;x<12;x++){
-      const i=(y*12+x)*4, r=p[i], g=p[i+1], b=p[i+2];
-      if (y<12 && r>150 && r>g*1.4 && r>b*1.4) topR++;
-      if (y>16 && g>130 && g>r*1.2 && g>b*1.1) botG++;
-    }
-    if (topR > botG && topR > 6) return "red";
-    if (botG > topR && botG > 6) return "green";
-  }catch(e){}
-  return null;
-}
 /* remembered item locations */
-let ITEMS = JSON.parse(LS("nv.items","{}"));
+let ITEMS = {};
 const MEMORABLE = ["cell phone","book","cup","bottle","remote","scissors","keyboard","laptop","handbag","backpack","umbrella","clock","toothbrush","wine glass","teddy bear","tie"];
 function rememberItem(cls, dir){
   ITEMS[cls] = {t:Date.now(), dir};
@@ -555,133 +627,115 @@ function rememberItem(cls, dir){
 
 /* ---------- build the spoken description (differs per profile) ---------- */
 function describe(dets, W, H){
-  const P = PROFILES[S.profile];
+  const profile = PROFILES[S.profile] || PROFILES.vision;
   const persons = dets.filter(d=>d.cls==="person");
-  const rel = dets.map(d=>({...d, b: Math.min(1, d.score * P.boost(d, persons))}))
-                  .filter(d=> d.b >= S.conf/100 && P.classes.includes(d.cls))
-                  .sort((a,b)=>b.b-a.b);
-  const detailed = S.verb === "detailed";
-  const maxItems = detailed ? 4 : 2;
-  let out = "", urgent = false;
-
-  /* remember everyday items regardless of profile */
-  rel.forEach(d=>{ if (MEMORABLE.includes(d.cls)) rememberItem(d.cls, dirOf(d,W)); });
-
-  /* universal safety layer: traffic lights, overhead & low hazards */
-  const tl = rel.find(d=>d.cls==="traffic light");
-  if (tl){
-    const st = trafficState(tl,W,H);
-    if (st === "red"){ out += T("trafficRed") + " "; urgent = true; }
-    else if (st === "green") out += T("trafficGreen") + " ";
-  }
-  const closeObs = rel.filter(d=>d.cls!=="person" && metersOf(d,W,H) < 1.6);
-  for (const d of closeObs.slice(0,1)){
-    const cy = (d.bbox[1] + d.bbox[3]/2)/H;
-    if (cy < 0.22){ out += T("overheadWarn",{dir:dirWord(dirOf(d,W))}) + " "; urgent = true; }
-    else if (cy > 0.82){ out += T("lowWarn",{dir:dirWord(dirOf(d,W))}) + " "; urgent = true; }
-  }
-  if (lastLuma < 45 && !darkAsked){ darkAsked = true; out += T("darkScene") + " "; }
-
-  if (!rel.length) return {text: out || TO("detNothing")[S.profile], rel:[], urgent};
-
-  if (S.profile === "mobility"){
-    const obs = rel.filter(d=>d.cls!=="person");
-    const near = obs[0] && metersOf(obs[0],W,H) < 1.3 ? obs[0] : null;
-    if (near){
-      const dr = dirOf(near,W);
-      out += T("warnClose",{name:objName(near.cls), dir:dirWord(dr), avoid: dr==="left"?T("avoidRight"):T("avoidLeft")}) + " ";
-      urgent = true; buzz(HAPTIC.danger); tone(330,0.25,panOf(dr));
+  // Profile preference changes the order, never the detection score.
+  const rel = dets.filter(d=>profile.classes.includes(d.cls) && d.score >= S.conf/100)
+    .map(d=>({...d, priority:d.score * profile.boost(d, persons)}))
+    .sort((a,b)=>b.priority-a.priority);
+  const items = rel.slice(0, S.verb === "detailed" ? 4 : 2);
+  const lines = [];
+  if (lastLuma < 45 && !darkAsked){ darkAsked = true; lines.push(T("darkScene")); }
+  if (!items.length){
+    if (["en","ru"].includes(S.lang)) lines.push(guidance("I couldn’t confirm an object.",
+      "Не удалось распознать предмет."));
+  } else {
+    lines.push((["en","ru"].includes(S.lang) ? guidance("In the camera view, I may see", "В кадре могут быть") : T("maybe")) +
+      " " + items.map(d=>objName(d.cls) + " " + dirWord(dirOf(d,W))).join(", ") + ".");
+    if (S.verb === "detailed"){
+      const col = boxColour(items[0],W,H);
+      if (col) lines.push(T("colourOf",{name:objName(items[0].cls), colour:colourName(col)}));
     }
-    for (const d of obs.slice(near?1:0, (near?1:0)+maxItems)){
-      out += T("itemLine",{lead:leadFor(d.b), name:objName(d.cls), dir:dirWord(dirOf(d,W)), dist:distPhrase(metersOf(d,W,H))}) + " ";
-      buzz(HAPTIC.obstacle);
+    if (S.profile === "cognitive") lines.push(T("cogTime",{time:nowTime()}));
+    for (const d of rel){
+      if (MEMORABLE.includes(d.cls)) rememberItem(d.cls, dirOf(d,W));
     }
-    if (!obs.some(d=>dirOf(d,W)==="ahead" && metersOf(d,W,H)<2.5)) out += T("pathClear");
   }
-  else if (S.profile === "vision"){
-    if (persons.length){
-      const p = persons[0], dr = dirOf(p,W);
-      out += T("peopleLine",{n:persons.length, ppl: persons.length===1?T("personOne"):T("personMany"), dir:dirWord(dr), dist:distPhrase(metersOf(p,W,H))}) + " ";
-      buzz(HAPTIC.person); tone(660,0.14,panOf(dr));
-      if (detailed){ const col = boxColour(p,W,H); if (col) out += T("colourOf",{name:objName("person"), colour:colourName(col)}) + " "; }
-    }
-    for (const d of rel.filter(x=>x.cls!=="person" && x.cls!=="traffic light").slice(0,maxItems)){
-      const dr = dirOf(d,W);
-      out += T("itemLine",{lead:leadFor(d.b), name:objName(d.cls), dir:dirWord(dr), dist:distPhrase(metersOf(d,W,H))}) + " ";
-      tone(520,0.1,panOf(dr));
-    }
-    const sides={left:0,ahead:0,right:0}; rel.forEach(d=>sides[dirOf(d,W)]++);
-    out += T("clearSide",{dir: sides.ahead===0 ? T("clearAhead") : sides.left<=sides.right ? T("clearLeft") : T("clearRight")});
-  }
-  else if (S.profile === "cognitive"){
-    for (const d of rel.slice(0,maxItems))
-      out += T("itemLine",{lead:leadFor(d.b), name:objName(d.cls), dir:dirWord(dirOf(d,W)), dist:distPhrase(metersOf(d,W,H))}) + " ";
-    out += T("cogTime",{time:nowTime()});
-  }
-  else { /* health */
-    const items = rel.filter(d=>d.cls!=="person").slice(0, maxItems+1);
-    items.forEach(d=>{ if (["bottle","cup","wine glass"].includes(d.cls)) noteIntake("drink");
-                       if (FOODS.includes(d.cls) && !["bottle","cup","wine glass"].includes(d.cls)) noteIntake("meal"); });
-    const list = items.map(d=>`${objName(d.cls)} ${dirWord(dirOf(d,W))}, ${distPhrase(metersOf(d,W,H))}`).join(", ");
-    if (!items.length) out += TO("detNothing").health;
-    else out += T(persons.length && items.some(d=>nearPerson(d,persons)) ? "healthNear" : "healthPlain", {list});
-  }
-  return {text: out.trim(), rel, urgent};
+  lines.push((accessLabels[S.lang] || accessLabels.en)[4]);
+  return {text:lines.join(" "),rel};
 }
 let darkAsked = false;
 
-/* intake log (hydration / meals) */
-function noteIntake(kind){
-  const today = new Date().toDateString();
-  const key = kind + ":" + today;
-  if (LS("nv.seen."+key,"") ) return;
-  const now = Date.now();
-  if (now - parseInt(LS("nv.intake.t","0"),10) < 120000) return; /* debounce 2 min */
-  save("nv.intake.t", String(now));
-  logEvent(kind);
-}
-
 /* ---------- detection loop ---------- */
 let stream=null, detTimer=null, detecting=false, lastSaid="", lastSaidAt=0, torchOn=false;
+let detectionRequest = 0, priorFrame = null;
+const stopTracks = media=>media?.getTracks().forEach(t=>t.stop());
 async function startDetect(){
-  if (detecting) return;
+  if (!CURRENT || currentView !== "detect" || detecting) return;
+  const run = ++detectionRequest;
+  el.detBtn.hidden = true; el.detStop.hidden = false;
+  el.detResult.textContent = T("modelLoading");
+  let ready = false;
   try{
     await loadModel();
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
-    el.video.srcObject = stream; await el.video.play();
+    if (run !== detectionRequest) return;
+    ready = true;
+    const media = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+    if (run !== detectionRequest){ stopTracks(media); return; }
+    stream = media; el.video.srcObject = stream; await el.video.play();
+    if (run !== detectionRequest) return;
     el.camIdle.hidden = true; detecting = true; darkAsked = false;
-    el.detBtn.hidden = true; el.detStop.hidden = false;
     const track = stream.getVideoTracks()[0];
     const caps = track.getCapabilities ? track.getCapabilities() : {};
     el.torchBtn.hidden = !("torch" in caps);
+    el.detResult.textContent = T("detStarted");
     speak(T("detStarted"));
     logEvent("detect_start");
     detTimer = setInterval(frame, 1100);
-  }catch(e){ console.warn(e); speak(T("noCamera")); }
+    frame();
+  }catch{
+    if (run !== detectionRequest) return;
+    stopDetect(false);
+    el.detResult.textContent = ready ? T("noCamera") : guidance("Object recognition is unavailable. Check your connection and try again.",
+      "Распознавание предметов недоступно. Проверьте подключение и повторите попытку.");
+    speak(el.detResult.textContent);
+  }
 }
 function stopDetect(announce){
-  if (!detecting && !stream) return;
+  detectionRequest++;
   detecting=false; clearInterval(detTimer);
-  if (stream) stream.getTracks().forEach(t=>t.stop());
+  stopTracks(stream); priorFrame = null; lastSaid = ""; lastSaidAt = 0;
   stream=null; torchOn=false; el.video.srcObject=null; el.camIdle.hidden=false; el.torchBtn.hidden=true;
   const c = el.overlay.getContext("2d"); c.clearRect(0,0,el.overlay.width,el.overlay.height);
   el.detBtn.hidden=false; el.detStop.hidden=true;
+  el.detResult.textContent = "";
   if (announce !== false) speak(T("detStopped"));
 }
 async function frame(){
-  if (!detecting || el.video.readyState < 2 || busy) return;
+  if (!CURRENT || !detecting || el.video.readyState < 2 || busy) return;
   busy = true;
-  let dets=[];
-  try{ dets = await yoloDetect(); }catch(e){ console.warn("YOLO:",e); }
-  busy = false;
-  const W = el.video.videoWidth, H = el.video.videoHeight;
-  const {text, rel, urgent} = describe(dets, W, H);
-  drawBoxes(rel, W, H);
+  const run = detectionRequest;
+  let dets;
+  try{ dets = await yoloDetect(); }
+  catch{
+    if (run === detectionRequest){
+      stopDetect(false);
+      el.detResult.textContent = guidance("Object recognition stopped. Try again.", "Распознавание остановлено. Повторите попытку.");
+      speak(el.detResult.textContent);
+    }
+    return;
+  } finally { busy = false; }
+  if (run !== detectionRequest || !detecting) return;
+  const W = el.video.videoWidth, H = el.video.videoHeight, now = Date.now();
+  const candidates = dets.filter(d=>d.score >= Math.max(0.5,S.conf/100) && d.bbox[2]>0 && d.bbox[3]>0);
+  const previous = priorFrame;
+  priorFrame = {W,H,now,candidates};
+  if (!previous || previous.W!==W || previous.H!==H || now-previous.now > 4500){
+    drawBoxes([],W,H);
+    el.detResult.textContent = (accessLabels[S.lang] || accessLabels.en)[4];
+    return;
+  }
+  const confirmed = candidates.filter(d=>previous.candidates.some(old=>
+    old.cls===d.cls && iou(d.bbox,old.bbox)>=0.35 && dirOf(d,W)===dirOf(old,W)));
+  const {text, rel} = describe(confirmed, W, H);
+  drawBoxes(rel,W,H);
   el.detResult.textContent = text;
-  const now = Date.now();
-  const gap = urgent ? 2500 : 6000;
-  if (text && text !== lastSaid && now-lastSaidAt > gap && !speaking){
+  if (text !== lastSaid && now-lastSaidAt > 6000 && !speaking){
     lastSaid = text; lastSaidAt = now;
+    if (rel.length){
+      buzz(rel[0].cls === "person" ? HAPTIC.person : HAPTIC.obstacle);
+      tone(520,0.1,panOf(dirOf(rel[0],W)));
+    }
     speak(text, {mirror:false});
   }
 }
@@ -691,10 +745,10 @@ function drawBoxes(dets,W,H){
   c.clearRect(0,0,W,H); c.lineWidth=4; c.font="bold 20px Atkinson Hyperlegible, sans-serif";
   dets.forEach(d=>{
     const [x,y,w,h]=d.bbox;
-    c.strokeStyle = d.cls==="person" ? "#2E7CD6" : d.b<0.58 ? "#9AA5AC" : "#E9960C";
+    c.strokeStyle = d.cls==="person" ? "#2E7CD6" : d.score<0.58 ? "#9AA5AC" : "#E9960C";
     c.fillStyle = c.strokeStyle;
     c.strokeRect(x,y,w,h);
-    const lab = `${objName(d.cls)} ${(d.b*100|0)}%`;
+    const lab = `${objName(d.cls)} ${(d.score*100|0)}%`;
     const tw = c.measureText(lab).width+12;
     c.fillRect(x, Math.max(0,y-28), tw, 28);
     c.fillStyle="#fff"; c.fillText(lab, x+6, Math.max(20,y-8));
@@ -711,31 +765,48 @@ async function setTorch(on){
 el.detBtn.addEventListener("click", startDetect);
 el.detStop.addEventListener("click", ()=>stopDetect(true));
 el.torchBtn.addEventListener("click", ()=>setTorch(!torchOn));
+el.confRange.min = "50";
 el.confRange.addEventListener("input", ()=>{ el.confVal.textContent = el.confRange.value+"%"; });
 el.confRange.addEventListener("change", ()=>{ S.conf=parseInt(el.confRange.value,10); save("nv.conf",S.conf); lastSaid=""; speak(T("confSet",{p:S.conf})); });
 el.verbSelect.addEventListener("change", ()=>{ S.verb=el.verbSelect.value; save("nv.verb",S.verb); lastSaid="";
   speak(T("verbSet",{v: S.verb==="brief"?T("verbBrief"):T("verbDetailed")})); });
 el.modelSelect.addEventListener("change", async ()=>{ S.model=el.modelSelect.value; save("nv.model",S.model);
-  session=null; sessionModel=null; if (detecting){ try{ await loadModel(); }catch(e){} } });
+  session=null; sessionModel=null; if (!el.detStop.hidden){ stopDetect(false); startDetect(); } });
 
 /* ===================================================================
    READ ALOUD (OCR)
    =================================================================== */
-let readStream = null;
+let readStream = null, readRequest = 0;
 async function startRead(){
+  if (!CURRENT || currentView !== "read") return false;
+  const run = ++readRequest;
   try{
-    readStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+    const media = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false});
+    if (run !== readRequest){ stopTracks(media); return false; }
+    readStream = media;
     el.readVideo.srcObject = readStream; await el.readVideo.play();
+    if (run !== readRequest) return false;
     el.readIdle.hidden = true; el.readStart.hidden = true; el.readShot.hidden = false;
-  }catch(e){ speak(T("noCamera")); }
+    return true;
+  }catch{
+    if (run === readRequest){ stopRead(); speak(T("noCamera")); }
+    return false;
+  }
 }
 function stopRead(){
+  readRequest++;
   if (readStream) readStream.getTracks().forEach(t=>t.stop());
   readStream=null; el.readVideo.srcObject=null; el.readIdle.hidden=false;
   el.readStart.hidden=false; el.readShot.hidden=true;
 }
 async function readNow(){
-  if (!readStream){ await startRead(); return; }
+  if (!CURRENT || !readStream || currentView !== "read") return;
+  const run = readRequest;
+  if (!window.Tesseract){
+    speak(guidance("The reader is unavailable. Check your connection and try again.",
+      "Распознавание текста недоступно. Проверьте подключение и повторите попытку."));
+    return;
+  }
   speak(T("readWorking"));
   const c = document.createElement("canvas");
   c.width = el.readVideo.videoWidth; c.height = el.readVideo.videoHeight;
@@ -743,12 +814,13 @@ async function readNow(){
   try{
     const langs = S.lang==="ru" ? "rus+eng" : "eng";
     const {data} = await Tesseract.recognize(c, langs);
+    if (run !== readRequest) return;
     const txt = (data.text||"").replace(/\s+/g," ").trim();
     if (txt.length < 2){ el.readResult.textContent = T("readNone"); speak(T("readNone")); return; }
     el.readResult.textContent = txt;
     speak(T("readFound",{text: txt.slice(0,600)}));
     logEvent("read");
-  }catch(e){ speak(T("readNone")); }
+  }catch(e){ if (run === readRequest) speak(T("readNone")); }
 }
 el.readStart.addEventListener("click", startRead);
 el.readShot.addEventListener("click", readNow);
@@ -761,6 +833,8 @@ let mapObj=null, routeLayer=null, marks=[], meMark=null, navWatch=null,
     navSteps=[], navStepIdx=0, navDest=null, lastNavSay=0, myPos=null;
 
 function ensureMap(lat,lon){
+  el.map.hidden = !window.L;
+  if (!window.L) return;
   if (!mapObj){
     mapObj = L.map("map",{zoomControl:true}).setView([lat,lon],15);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(mapObj);
@@ -769,8 +843,14 @@ function ensureMap(lat,lon){
   else meMark.setLatLng([lat,lon]);
 }
 function getPos(){
+  if (!CURRENT) return Promise.reject(new Error("Signed out"));
   return new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(
-    p=>{ myPos={lat:p.coords.latitude, lon:p.coords.longitude}; res(myPos); }, rej,
+    p=>{
+      if (!CURRENT || !Number.isFinite(p.coords.latitude) || !Number.isFinite(p.coords.longitude)){
+        rej(new Error("Location unavailable")); return;
+      }
+      myPos={lat:p.coords.latitude, lon:p.coords.longitude}; res(myPos);
+    }, rej,
     {enableHighAccuracy:true, timeout:12000, maximumAge:8000}));
 }
 const KIND_Q = {
@@ -784,18 +864,18 @@ async function overpass(kind, text, lat, lon, radius){
   const f = kind ? KIND_Q[kind] : `["name"~"${String(text).replace(/["\\]/g,"")}",i]`;
   const q = `[out:json][timeout:20];(node${f}(around:${radius},${lat},${lon});way${f}(around:${radius},${lat},${lon}););out center 30;`;
   const r = await fetch("https://overpass-api.de/api/interpreter",
-    {method:"POST", body:"data="+encodeURIComponent(q), headers:{"Content-Type":"application/x-www-form-urlencoded"}});
+    {signal:AbortSignal.timeout?.(8000),method:"POST", body:"data="+encodeURIComponent(q), headers:{"Content-Type":"application/x-www-form-urlencoded"}});
   const j = await r.json();
   return (j.elements||[]).map(e=>({
     name:(e.tags&&(e.tags.name||e.tags["name:"+S.lang]||e.tags["name:en"])) || (kind?kindLabel(kind):text),
     lat: e.lat ?? (e.center&&e.center.lat), lon: e.lon ?? (e.center&&e.center.lon)
-  })).filter(p=>p.lat&&p.lon);
+  })).filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon));
 }
 /* free-text fallback: real addresses & named places */
 async function nominatim(text, lat, lon){
   const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=${S.lang}`
             + `&q=${encodeURIComponent(text)}&viewbox=${lon-0.25},${lat+0.25},${lon+0.25},${lat-0.25}&bounded=0`;
-  const r = await fetch(url, {headers:{"Accept":"application/json"}});
+  const r = await fetch(url, {signal:AbortSignal.timeout?.(8000),headers:{"Accept":"application/json"}});
   const j = await r.json();
   return (j||[]).map(p=>({name:p.display_name.split(",").slice(0,2).join(","), lat:parseFloat(p.lat), lon:parseFloat(p.lon)}));
 }
@@ -834,98 +914,180 @@ function mapsFallback(query, dest){
     ? `https://yandex.com/maps/?rtext=~${dest.lat},${dest.lon}&rtt=pd`
     : `https://yandex.com/maps/?text=${encodeURIComponent(query||"")}`;
   el.ymapsLink.hidden = false;
-  try{ window.open(url, "_blank", "noopener"); }catch(e){}
+}
+let navRun = 0, routePath = [], navTimeout;
+const navActive = run => CURRENT && currentView === "nav" && navRun === run;
+const navStart = document.createElement("button");
+navStart.id = "navStart"; navStart.className = "btn primary big full"; navStart.hidden = true;
+el.navInfo.after(navStart);
+navStart.addEventListener("click", ()=>liveGuide(navRun));
+function navMessage(text){
+  el.navInfo.textContent = text; speak(text); lastNavSay = Date.now();
 }
 async function findPlaces(kind, text){
+  if (!CURRENT) return;
   const what = kind ? kindLabel(kind) : text;
-  openView("nav");
-  speak(T("navSearching",{what}));
+  openView("nav"); stopNav(false);
+  const run = navRun;
+  el.navStop.hidden = false;
+  navMessage(T("navSearching",{what}));
   let me;
-  try{ me = await getPos(); }catch(e){ speak(T("noGeo")); mapsFallback(what); return; }
+  try{ me = await getPos(); }catch{
+    if (!navActive(run)) return;
+    navMessage(T("noGeo")); mapsFallback(what); return;
+  }
+  if (!navActive(run)) return;
   ensureMap(me.lat, me.lon);
-  marks.forEach(m=>mapObj.removeLayer(m)); marks=[];
   let places=[];
   for (const rr of [1500,5000,12000]){
-    try{ places = await overpass(kind, text, me.lat, me.lon, rr); }catch(e){}
+    try{ places = await overpass(kind, text, me.lat, me.lon, rr); }catch{ break; }
+    if (!navActive(run)) return;
     if (places.length) break;
   }
-  if (!places.length && text){ try{ places = await nominatim(text, me.lat, me.lon); }catch(e){} }
-  if (!places.length){ const m=T("navNone",{what,km:12}); el.navInfo.textContent=m; speak(m); mapsFallback(what); return; }
+  if (!navActive(run)) return;
+  if (!places.length){
+    try{ places = await nominatim(what, me.lat, me.lon); }catch{}
+  }
+  if (!navActive(run)) return;
+  places = places.filter(place=>Number.isFinite(place.lat) && Number.isFinite(place.lon));
   places.forEach(p=>p.d = haversine(me,p));
-  places.sort((a,b)=>a.d-b.d);
-  places.slice(0,8).forEach(p=> marks.push(L.marker([p.lat,p.lon]).addTo(mapObj).bindPopup(p.name)));
+  places = places.filter(p=>!kind || p.d <= 12000).sort((a,b)=>a.d-b.d);
+  if (!places.length){
+    navMessage(guidance("I couldn’t confirm a match. Try another place or open Maps.",
+      "Не удалось найти место. Попробуйте другое название или откройте Карты."));
+    mapsFallback(what); return;
+  }
+  if (mapObj) places.slice(0,8).forEach(p=>{
+    const label = document.createElement("span"); label.textContent = p.name;
+    marks.push(L.marker([p.lat,p.lon]).addTo(mapObj).bindPopup(label));
+  });
   const best = places[0];
-  el.navInfo.textContent = places.slice(0,3).map((p,i)=>`${i+1}. ${p.name} — ${fmtDist(p.d)}`).join("\n");
   setMapLinks(best);
-  speak(T("navFoundOne",{name:best.name, dist:fmtDist(best.d), steps:Math.round(best.d/0.75), dir:bearingWord(me,best)}));
   logEvent("navigate", best.name);
-  routeTo(me, best);
+  routeTo(me, best, run);
 }
 function stepInstr(st){
   const t=st.maneuver.type, m=st.maneuver.modifier||"";
   let b;
   if (t==="arrive") b=T("arriveWord");
-  else if (t==="depart"||t==="continue"||m==="straight") b=T("goStraight");
+  else if (t==="depart") b=guidance("Start of route","Начало маршрута");
+  else if (m==="straight") b=T("goStraight");
   else if (/left/.test(m)) b=T("turnLeft");
   else if (/right/.test(m)) b=T("turnRight");
   else if (/uturn/.test(m)) b=T("uTurn");
-  else b=T("goStraight");
+  else b=guidance("Check the route on the map","Проверьте маршрут на карте");
   if (st.name) b += T("onStreet",{road:st.name});
   return b;
 }
-async function routeTo(me, dest){
+async function routeTo(me, dest, run){
   try{
-    const r = await fetch(`https://router.project-osrm.org/route/v1/foot/${me.lon},${me.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson&steps=true`);
+    // This service selects the walking profile via routed-foot.
+    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${me.lon},${me.lat};${dest.lon},${dest.lat}?overview=full&geometries=geojson&steps=true&radiuses=100;100`, {signal:AbortSignal.timeout?.(12000)});
     const j = await r.json();
-    if (!j.routes || !j.routes.length) return;
-    const route = j.routes[0];
-    if (routeLayer) mapObj.removeLayer(routeLayer);
-    routeLayer = L.geoJSON(route.geometry,{style:{color:"#0F5B54",weight:6,opacity:.85}}).addTo(mapObj);
-    mapObj.fitBounds(routeLayer.getBounds(),{padding:[22,22]});
-    navSteps = route.legs[0].steps; navStepIdx=0; navDest=dest;
-    const first = navSteps.length ? T("navRouteStep",{instr:stepInstr(navSteps[0]), dist:fmtDist(navSteps[0].distance)}) : "";
-    speak(T("navStart",{first}));
-    el.navStop.hidden = false;
-    liveGuide();
-  }catch(e){
-    console.warn("route",e);
-    /* route service down: hand over to the maps app so guidance continues */
+    if (!navActive(run)) return;
+    const route = j.routes?.[0], steps = route?.legs?.[0]?.steps;
+    const coords = route?.geometry?.coordinates;
+    const valid = pair=>Array.isArray(pair) && Number.isFinite(pair[0]) && Number.isFinite(pair[1]);
+    if (j.code !== "Ok" || !Array.isArray(coords) || coords.length < 2 || !coords.every(valid) ||
+        !Number.isFinite(route.distance) || route.distance <= 0 ||
+        !Array.isArray(steps) || steps[0]?.maneuver?.type !== "depart" ||
+        steps[steps.length-1]?.maneuver?.type !== "arrive" ||
+        steps.some(st=>!valid(st.maneuver?.location) || !Number.isFinite(st.distance) ||
+          st.distance < 0 || (st.mode && st.mode !== "walking"))) throw new Error("Missing walking route");
+    if (mapObj){
+      routeLayer = L.geoJSON(route.geometry,{style:{color:"#0F5B54",weight:6,opacity:.85}}).addTo(mapObj);
+      mapObj.fitBounds(routeLayer.getBounds(),{padding:[22,22]});
+    }
+    routePath = coords.map(([lon,lat])=>({lon,lat}));
+    let distance = 0;
+    for (const step of steps){ step.along = distance; distance += step.distance; }
+    navSteps = steps; navStepIdx=0; navDest=dest;
+    navStart.textContent = guidance("Start guidance","Начать сопровождение");
+    navStart.hidden = false;
+    navMessage(dest.name + ". " + guidance("Walking route, ","Пеший маршрут, ") +
+      fmtDist(route.distance) + ". " + navStart.textContent + guidance(
+        " to follow your location. Check crossings and obstacles independently.",
+        " для отслеживания местоположения. Самостоятельно проверяйте переходы и препятствия."));
+  }catch{
+    if (!navActive(run)) return;
+    navMessage(guidance("Walking directions are unavailable. Open Maps for ", "Пеший маршрут недоступен. Откройте Карты для ") + dest.name + ".");
     mapsFallback(dest.name, dest);
   }
 }
-function liveGuide(){
-  if (navWatch !== null) navigator.geolocation.clearWatch(navWatch);
+// Find the nearest point on the footpath. The distance straight to a place
+// cannot describe the route remaining or the next turn.
+function onRoute(pos, accuracy){
+  const segments = [];
+  let walked = 0;
+  const x = p=>rad(p.lon-pos.lon)*RJ*Math.cos(rad(pos.lat));
+  const y = p=>rad(p.lat-pos.lat)*RJ;
+  for (let i=1;i<routePath.length;i++){
+    const a=routePath[i-1], b=routePath[i];
+    const ax=x(a), ay=y(a), dx=x(b)-ax, dy=y(b)-ay, length=Math.hypot(dx,dy);
+    if (!length) continue;
+    const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(length*length)));
+    segments.push({along:walked+t*length, offset:Math.hypot(ax+t*dx,ay+t*dy)});
+    walked+=length;
+  }
+  const nearest = segments.reduce((best,p)=>p.offset < best.offset ? p : best, {offset:Infinity});
+  if (nearest.offset > Math.max(12,accuracy+6) || segments.some(p=>
+      p.offset <= nearest.offset+accuracy && Math.abs(p.along-nearest.along)>Math.max(20,accuracy*2))) return null;
+  return {along:nearest.along, left:walked-nearest.along};
+}
+function liveGuide(run){
+  if (!navActive(run) || !navDest || navWatch !== null) return;
+  navStart.hidden = true;
+  const lost = ()=>{
+    if (!navActive(run)) return;
+    stopNav(false); navMessage(T("noGeo"));
+  };
+  function resetTimeout(){ clearTimeout(navTimeout); navTimeout = setTimeout(lost,22000); }
+  resetTimeout();
+  navMessage(guidance("Checking your location.","Проверяю местоположение."));
+  let lastCue = "";
   navWatch = navigator.geolocation.watchPosition(p=>{
+    if (!navActive(run) || !navDest) return;
+    resetTimeout();
+    const accuracy = p.coords.accuracy;
     myPos = {lat:p.coords.latitude, lon:p.coords.longitude};
+    const position = Number.isFinite(accuracy) && accuracy > 0 && accuracy <= 20 &&
+      Number.isFinite(myPos.lat) && Number.isFinite(myPos.lon) && Math.abs(Date.now()-p.timestamp) < 10000
+      ? onRoute(myPos,accuracy) : null;
+    if (!position){
+      if (lastCue !== "lost") navMessage(guidance("Location or route uncertain. Check your position before moving.",
+        "Не удалось подтвердить местоположение на маршруте. Проверьте его перед движением."));
+      lastCue = "lost"; return;
+    }
     ensureMap(myPos.lat, myPos.lon);
-    if (!navDest) return;
-    const left = haversine(myPos, navDest);
-    el.navInfo.textContent = `→ ${navDest.name} · ${fmtDist(left)}`;
-    if (left < 18){ speak(T("navArrive",{name:navDest.name})); buzz(HAPTIC.ok); stopNav(false); return; }
-    if (navSteps[navStepIdx+1]){
-      const n = navSteps[navStepIdx+1].maneuver.location;
-      if (haversine(myPos,{lat:n[1],lon:n[0]}) < 22){
-        navStepIdx++;
-        const st = navSteps[navStepIdx];
-        const m = st.maneuver.modifier||"";
-        buzz(HAPTIC.obstacle);
-        tone(600,0.15, /left/.test(m) ? -0.8 : /right/.test(m) ? 0.8 : 0);
-        speak(T("navRouteStep",{instr:stepInstr(st), dist:fmtDist(st.distance)}));
-        lastNavSay = Date.now(); return;
-      }
+    if (position.left+accuracy <= 15){
+      const name = navDest.name;
+      stopNav(false);
+      navMessage(guidance("Near the end of the route. Verify the entrance for ", "Рядом с концом маршрута. Проверьте вход в ") + name + ".");
+      buzz(HAPTIC.ok); return;
     }
-    if (Date.now()-lastNavSay > 25000){
-      lastNavSay = Date.now();
-      speak(T("navProgress",{dist:fmtDist(left), dir:bearingWord(myPos,navDest)}));
-    }
-  }, ()=>{}, {enableHighAccuracy:true, maximumAge:2000});
+    const next = navSteps.findIndex(step=>step.along >= position.along-accuracy && step.maneuver.type !== "depart");
+    const step = navSteps[next];
+    const nextLine = step && step.maneuver.type !== "arrive" ?
+      guidance("Coming up, ","Далее, ") + stepInstr(step) + ". " : "";
+    const message = nextLine + guidance("About ","Осталось около ") + fmtDist(position.left) +
+      guidance(" left on the route. GPS accuracy "," по маршруту. Точность GPS ") + fmtDist(accuracy) + ".";
+    if (next !== navStepIdx || lastCue !== "position" || Date.now()-lastNavSay > 25000){
+      if (next !== navStepIdx) buzz(HAPTIC.obstacle);
+      navStepIdx = next; navMessage(message);
+    } else el.navInfo.textContent = message;
+    lastCue = "position";
+  }, lost, {enableHighAccuracy:true, maximumAge:2000,timeout:18000});
 }
 function stopNav(announce){
+  navRun++; clearTimeout(navTimeout);
   if (navWatch !== null) navigator.geolocation.clearWatch(navWatch);
-  navWatch=null; navDest=null; navSteps=[];
+  navWatch=null; navDest=null; navSteps=[]; routePath=[];
   if (routeLayer && mapObj){ mapObj.removeLayer(routeLayer); routeLayer=null; }
-  el.navStop.hidden = true;
-  if (announce !== false) speak(T("navStopped"));
+  marks.forEach(m=>mapObj.removeLayer(m)); marks=[];
+  el.navStop.hidden = navStart.hidden = true;
+  el.gmapsLink.hidden = el.ymapsLink.hidden = true;
+  el.navInfo.textContent = "";
+  if (announce !== false) navMessage(T("navStopped"));
 }
 el.navGo.addEventListener("click", ()=>{ const q=el.navQuery.value.trim(); if(q) findPlaces(null,q); });
 el.navQuery.addEventListener("keydown", e=>{ if(e.key==="Enter"){ const q=el.navQuery.value.trim(); if(q) findPlaces(null,q); }});
@@ -934,6 +1096,7 @@ el.navStop.addEventListener("click", ()=>stopNav(true));
 async function openMaps(which){
   let me = myPos;
   if (!me){ try{ me = await getPos(); }catch(e){} }
+  if (!CURRENT) return;
   const dest = navDest;
   let url;
   if (which === "g") url = dest ? `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lon}&travelmode=walking`
@@ -949,6 +1112,7 @@ async function openMaps(which){
 async function openCab(which){
   if (rehearsing){ speak(T("rehearsePretend")); return; }
   let me = myPos; if (!me){ try{ me = await getPos(); }catch(e){} }
+  if (!CURRENT) return;
   speak(T("cabOpening"));
   const url = which === "uber"
     ? (me ? `https://m.uber.com/looking?pickup[latitude]=${me.lat}&pickup[longitude]=${me.lon}` : "https://m.uber.com/looking")
@@ -968,8 +1132,7 @@ el.cabUber.addEventListener("click", (e)=>{ e.preventDefault(); openCab("uber");
 el.foodYandex.addEventListener("click", (e)=>{ e.preventDefault(); openFood("yandex"); });
 el.foodUber.addEventListener("click", (e)=>{ e.preventDefault(); openFood("uber"); });
 el.pharmFind.addEventListener("click", ()=>findPlaces("pharmacy",null));
-el.gmapsLink.addEventListener("click",(e)=>{ e.preventDefault(); openMaps("g"); });
-el.ymapsLink.addEventListener("click",(e)=>{ e.preventDefault(); openMaps("y"); });
+
 
 /* ---------- scam check ---------- */
 const SCAM_RX = [
@@ -996,8 +1159,8 @@ el.scamCheck.addEventListener("click", ()=>{ const t=el.scamInput.value.trim(); 
 const nowTime = ()=> new Date().toLocaleTimeString(S.lang==="ru"?"ru-RU":"en-US",{hour:"2-digit",minute:"2-digit"});
 const nowDate = ()=> new Date().toLocaleDateString(S.lang==="ru"?"ru-RU":"en-US",{weekday:"long",day:"numeric",month:"long"});
 
-let alarms = JSON.parse(LS("nv.alarms","[]"));
-let appts  = JSON.parse(LS("nv.appts","[]"));
+let alarms = [];
+let appts = [];
 const saveAlarms = ()=> save("nv.alarms", JSON.stringify(alarms));
 const saveAppts  = ()=> save("nv.appts", JSON.stringify(appts));
 
@@ -1005,7 +1168,7 @@ function renderAlarms(){
   el.alarmList.innerHTML="";
   alarms.forEach((a,i)=>{
     const d=document.createElement("div"); d.className="item"+(a.taken?" taken":"");
-    d.innerHTML=`<div class="main"><div class="t1">⏰ ${a.time}</div><div class="t2">${a.label}</div></div>`;
+    recordText(d,`⏰ ${a.time}`,`${a.label}`);
     const ok=document.createElement("button"); ok.className="ok"; ok.textContent=T("taken");
     ok.addEventListener("click",()=>{ a.taken=true; saveAlarms(); renderAlarms(); logEvent("med_taken",a.label); speak(T("alarmTakenMsg",{label:a.label})); });
     const del=document.createElement("button"); del.className="del"; del.textContent="✕";
@@ -1028,7 +1191,7 @@ function renderAppts(){
   appts.forEach((a,i)=>{
     const d=document.createElement("div"); d.className="item";
     const when = new Date(a.when).toLocaleString(S.lang==="ru"?"ru-RU":"en-US",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-    d.innerHTML=`<div class="main"><div class="t1">📅 ${a.label}</div><div class="t2">${when}</div></div>`;
+    recordText(d,`📅 ${a.label}`,`${when}`);
     const del=document.createElement("button"); del.className="del"; del.textContent="✕";
     del.addEventListener("click",()=>{ appts.splice(i,1); saveAppts(); renderAppts(); });
     d.append(del); el.apptList.append(d);
@@ -1042,12 +1205,13 @@ el.apptAdd.addEventListener("click", ()=>{
 });
 /* alarm + appointment ticker */
 setInterval(()=>{
+  if (!CURRENT) return;
   const now = new Date(), hhmm = now.toTimeString().slice(0,5), today = now.toDateString();
   alarms.forEach(a=>{
     if (a.time===hhmm && a.firedOn!==today){
       a.firedOn=today; a.taken=false; saveAlarms(); renderAlarms();
       chime(); speak(T("alarmRing",{label:a.label})); logEvent("med_due",a.label);
-      setTimeout(()=>{ if(!a.taken){ chime(); speak(T("alarmRing",{label:a.label})); } }, 90000);
+      setTimeout(()=>{ if(CURRENT && alarms.includes(a) && !a.taken){ chime(); speak(T("alarmRing",{label:a.label})); } }, 90000);
     }
   });
   appts.forEach(a=>{
@@ -1062,13 +1226,13 @@ setInterval(()=>{
 /* ===================================================================
    SOS, FALL DETECTION, CHECK-INS
    =================================================================== */
-let sos = JSON.parse(LS("nv.sos","[]"));
+let sos = [];
 const saveSos = ()=> save("nv.sos", JSON.stringify(sos));
 function renderSos(){
   el.sosList.innerHTML="";
   sos.forEach((p,i)=>{
     const d=document.createElement("div"); d.className="item";
-    d.innerHTML=`<div class="main"><div class="t1">${p.name}</div><div class="t2">${p.phone}</div></div>`;
+    recordText(d,`${p.name}`,`${p.phone}`);
     const c=document.createElement("a"); c.className="call"; c.textContent="📞 "+T("callWord"); c.href="tel:"+p.phone;
     c.addEventListener("click",(e)=>{ if(rehearsing){ e.preventDefault(); speak(T("rehearsePretend")); } });
     const del=document.createElement("button"); del.className="del"; del.textContent="✕";
@@ -1081,7 +1245,7 @@ function renderSos(){
 function doCall(p){
   if (rehearsing){ speak(T("rehearsePretend")); return; }
   speak(T("sosCalling",{name:p.name})); logEvent("call",p.name);
-  setTimeout(()=>{ location.href = "tel:"+p.phone; }, 1300);
+  setTimeout(()=>{ if (CURRENT) location.href = "tel:"+p.phone; }, 1300);
 }
 el.sosAdd.addEventListener("click", ()=>{
   const n=el.sosName.value.trim(), p=el.sosPhone.value.trim();
@@ -1097,7 +1261,8 @@ async function shareLocation(){
   const link = `https://www.google.com/maps?q=${me.lat},${me.lon}`;
   const msg = (S.lang==="ru" ? "Мне нужна помощь. Я здесь: " : "I need help. I am here: ") + link;
   speak(T("locShared")); logEvent("share_location");
-  if (navigator.share){ try{ await navigator.share({text:msg}); return; }catch(e){} }
+  if (!CURRENT) return;
+  if (navigator.share){ try{ await navigator.share({text:msg}); return; }catch(e){ if (e.name === "AbortError" || !CURRENT) return; } }
   const to = sos[0] ? sos[0].phone : "";
   location.href = `sms:${to}?&body=${encodeURIComponent(msg)}`;
 }
@@ -1106,6 +1271,7 @@ el.shareLoc.addEventListener("click", shareLocation);
 /* fall detection */
 let fallTimer=null, fallPending=false, lastMag=9.8, fallCooldown=0;
 function onMotion(e){
+  if (!CURRENT || !S.fall) return;
   const a = e.accelerationIncludingGravity; if (!a) return;
   const mag = Math.sqrt((a.x||0)**2+(a.y||0)**2+(a.z||0)**2);
   const jerk = Math.abs(mag - lastMag); lastMag = mag;
@@ -1119,14 +1285,13 @@ function triggerFall(){
   fallPending = true; logEvent("fall_suspected");
   chime(); buzz(HAPTIC.danger);
   speak(T("fallAsk"));
-  wantListen = true;
   setTimeout(()=>{ if (fallPending) startCommand(); }, 3500);
   fallTimer = setTimeout(()=>{
     if (!fallPending) return;
     fallPending = false;
     speak(T("fallEscalate")); logEvent("fall_escalated");
     openView("sos");
-    if (!rehearsing) setTimeout(()=>{ location.href = el.sosCall.href; }, 2500);
+    if (!rehearsing) setTimeout(()=>{ if (CURRENT) location.href = el.sosCall.href; }, 2500);
   }, 30000);
 }
 function cancelFall(){
@@ -1140,6 +1305,7 @@ async function setFall(on){
     if (typeof DeviceMotionEvent !== "undefined" && DeviceMotionEvent.requestPermission){
       try{ const r = await DeviceMotionEvent.requestPermission(); if (r !== "granted"){ speak(T("fallOff")); return; } }catch(e){}
     }
+    if (!CURRENT || !S.fall) return;
     window.addEventListener("devicemotion", onMotion);
     speak(T("fallOn"));
   } else {
@@ -1157,7 +1323,6 @@ function armCheckin(){
   checkinTimer = setInterval(()=>{
     checkinPending = true;
     chime(); speak(T("checkinAsk"));
-    wantListen = true;
     setTimeout(()=>{ if (checkinPending) startCommand(); }, 3500);
     setTimeout(()=>{ if (checkinPending){ checkinPending=false; logEvent("checkin_missed"); } }, 300000);
   }, S.checkin*3600000);
@@ -1166,14 +1331,14 @@ function armCheckin(){
 /* ===================================================================
    NOTES · CAPTIONS · FIND MY THINGS · HEALTH CARD
    =================================================================== */
-let notes = JSON.parse(LS("nv.notes","[]"));
+let notes = [];
 const saveNotes = ()=> save("nv.notes", JSON.stringify(notes));
 function renderNotes(){
   el.noteList.innerHTML="";
   notes.slice().reverse().forEach((n)=>{
     const idx = notes.indexOf(n);
     const d=document.createElement("div"); d.className="item";
-    d.innerHTML=`<div class="main"><div class="t1">${n.text}</div><div class="t2">${new Date(n.t).toLocaleString(S.lang==="ru"?"ru-RU":"en-US")}</div></div>`;
+    recordText(d,`${n.text}`,`${new Date(n.t).toLocaleString(S.lang==="ru"?"ru-RU":"en-US")}`);
     const play=document.createElement("button"); play.className="ok"; play.textContent="🔊";
     play.addEventListener("click",()=>speak(n.text));
     const del=document.createElement("button"); del.className="del"; del.textContent="✕";
@@ -1194,13 +1359,14 @@ let noteCapture = false;
 /* live captions */
 let capRec = null, captionsOn = false;
 function startCaptions(){
-  if (!SR) return;
+  if (!canListen() || currentView !== "captions" || !SR) return;
   captionsOn = true; killRec(); mode = "off";
   el.capStart.hidden = true; el.capStop.hidden = false;
   el.capBox.textContent = "";
   speak(T("capOn"));
   setTimeout(()=>{
     try{
+      if (!canListen() || !captionsOn) return;
       capRec = new SR(); capRec.continuous = true; capRec.interimResults = true;
       capRec.lang = I18N[S.lang].tts || "en-US";
       capRec.onresult = (e)=>{
@@ -1213,11 +1379,11 @@ function startCaptions(){
     }catch(e){}
   }, 1800);
 }
-function stopCaptions(){
+function stopCaptions(announce = true){
   captionsOn = false;
-  if (capRec){ try{ capRec.onend=null; capRec.abort(); }catch(e){} capRec=null; }
+  if (capRec){ try{ capRec.onend=capRec.onresult=null; capRec.abort(); }catch(e){} capRec=null; }
   el.capStart.hidden = false; el.capStop.hidden = true;
-  speak(T("capOff"));
+  if (announce !== false) speak(T("capOff"));
   setTimeout(resumeListening, 800);
 }
 el.capStart.addEventListener("click", startCaptions);
@@ -1237,7 +1403,7 @@ function renderFind(){
   keys.sort((a,b)=>ITEMS[b].t-ITEMS[a].t).forEach(k=>{
     const it = ITEMS[k];
     const d=document.createElement("div"); d.className="item";
-    d.innerHTML=`<div class="main"><div class="t1">${objName(k)}</div><div class="t2">${agoWord(it.t)} · ${dirWord(it.dir)}</div></div>`;
+    recordText(d,`${objName(k)}`,`${agoWord(it.t)} · ${dirWord(it.dir)}`);
     const b=document.createElement("button"); b.className="ok"; b.textContent="🔊";
     b.addEventListener("click",()=>speak(T("findAnswer",{name:objName(k), when:agoWord(it.t), dir:dirWord(it.dir)})));
     d.append(b); el.findList.append(d);
@@ -1252,7 +1418,7 @@ function answerFind(query){
 }
 
 /* health card */
-let MC = JSON.parse(LS("nv.mc","{}"));
+let MC = {};
 function renderMedCard(){
   const empty = !MC.name && !MC.cond && !MC.allergy && !MC.blood;
   el.medCard.textContent = empty ? T("mcEmpty") :
@@ -1298,8 +1464,8 @@ el.logExport.addEventListener("click", ()=>{
    Beyond the limits VICA checks on you, then calls your first contact.
    =================================================================== */
 const VIT_LIMITS = { pulseHigh: 120, pulseLow: 45, sysHigh: 160, diaHigh: 100 };
-let VITALS = JSON.parse(LS("nv.vitals", "null")) || { pulse:null, sys:null, dia:null, at:null, source:null };
-let VITLOG = JSON.parse(LS("nv.vitlog", "[]"));
+let VITALS = { pulse:null, sys:null, dia:null, at:null, source:null };
+let VITLOG = [];
 let vitAlertPending = false, vitAlertTimer = null, vitAlertCooldown = 0;
 let braceDevice = null;
 
@@ -1335,7 +1501,6 @@ function maybeVitalsAlert(v){
   chime(); buzz(HAPTIC.danger);
   const name = (ACCT && ACCT.name) || "";
   speak(T("pulseAlertAsk", { p: v.pulse, name }));
-  wantListen = true;
   setTimeout(()=>{ if (vitAlertPending) startCommand(); }, 3500);
   vitAlertTimer = setTimeout(()=>{
     if (!vitAlertPending) return;
@@ -1366,7 +1531,7 @@ function renderHomeVitals(){
   if (!el.homePulse) return;
   el.homePulse.textContent = VITALS.pulse ?? "—";
   el.homeBp.textContent = (VITALS.sys && VITALS.dia) ? `${VITALS.sys}/${VITALS.dia}` : "—";
-  const on = !!GLS("nv.brace","");
+  const on = !!braceDevice?.gatt?.connected;
   el.braceLine.classList.toggle("off", !on);
   el.braceLine.textContent = on ? T("braceLineOn", {t: fmtAgo(VITALS.at)}) : T("braceLineOff");
 }
@@ -1377,7 +1542,7 @@ function renderVitals(){
   el.vPulse.textContent = VITALS.pulse ?? "—";
   el.vBp.textContent = (VITALS.sys && VITALS.dia) ? `${VITALS.sys}/${VITALS.dia}` : "—";
   el.vUpdated.textContent = VITALS.at ? T("updatedAt", {t: fmtAgo(VITALS.at)}) : T("noVitalsYet");
-  const bn = GLS("nv.brace","");
+  const bn = braceDevice?.gatt?.connected ? braceDevice.name || "bracelet" : "";
   el.braceName.textContent = bn || T("braceConnect");
   el.braceState.textContent = bn ? T("updatedAt", {t: fmtAgo(VITALS.at)}) : T("braceNone");
   el.braceBadge.hidden = !bn;
@@ -1399,7 +1564,7 @@ function renderVitals(){
     const bits = [];
     if (e.pulse != null) bits.push(`${T("pulseLabel")} ${e.pulse}`);
     if (e.sys != null && e.dia != null) bits.push(`${T("bpLabel")} ${e.sys}/${e.dia}`);
-    d.innerHTML = `<div class="main"><div class="t1">${bits.join(" · ")}</div><div class="t2">${new Date(e.at).toLocaleString()}</div></div>`;
+    recordText(d,`${bits.join(" · ")}`,`${new Date(e.at).toLocaleString()}`);
     el.vitalsHist.append(d);
   });
 }
@@ -1433,19 +1598,21 @@ async function connectBracelet(){
   try{
     speak(T("braceSearching"));
     const dev = await navigator.bluetooth.requestDevice({ filters:[{ services:["heart_rate"] }], optionalServices:["blood_pressure"] });
+    if (!CURRENT) return;
     const server = await dev.gatt.connect();
     const svc = await server.getPrimaryService("heart_rate");
     const ch = await svc.getCharacteristic("heart_rate_measurement");
     await ch.startNotifications();
+    if (!CURRENT){ dev.gatt.disconnect(); return; }
     ch.addEventListener("characteristicvaluechanged", (e) => {
+      if (!CURRENT || dev !== braceDevice) return;
       const dv = e.target.value;
       const flags = dv.getUint8(0);
       const pulse = (flags & 1) ? dv.getUint16(1, true) : dv.getUint8(1);
       recordVitals({ pulse }, "bracelet");
     });
     braceDevice = dev;
-    GSAVE("nv.brace", dev.name || "bracelet");
-    dev.addEventListener("gattserverdisconnected", ()=>{ GSAVE("nv.brace",""); renderHomeVitals(); if (currentView==="vitals") renderVitals(); });
+    dev.addEventListener("gattserverdisconnected", ()=>{ if (dev !== braceDevice) return; braceDevice = null; renderHomeVitals(); if (currentView==="vitals") renderVitals(); });
     renderHomeVitals(); renderVitals();
     speak(T("braceDone"));
     logEvent("bracelet_connected", dev.name || "");
@@ -1467,7 +1634,7 @@ function shareWithDoctor(){
 }
 
 el.saveReading.addEventListener("click", saveTypedReading);
-el.braceRow.addEventListener("click", ()=>{ if (!GLS("nv.brace","")) connectBracelet(); else speak(T("braceLineOn", {t: fmtAgo(VITALS.at)})); });
+el.braceRow.addEventListener("click", ()=>{ if (!braceDevice?.gatt?.connected) connectBracelet(); else speak(T("braceLineOn", {t: fmtAgo(VITALS.at)})); });
 el.shareDoctor.addEventListener("click", shareWithDoctor);
 
 /* ===================================================================
@@ -1529,7 +1696,7 @@ const ACTIONS = {
   open_symptoms:  ()=> openView("symptoms"),
   open_settings:  ()=> openView("settings"),
   open_help:      ()=> openView("help"),
-  open_account:   ()=> { openView("account"); if (window.AUTH) AUTH.renderAccount(); },
+  open_account:   ()=> { openView("account"); speak(T("acTitle")); },
   open_guide:     ()=> openGuide(),
   open_all:       ()=> openView("allfeatures"),
 
@@ -1540,7 +1707,7 @@ const ACTIONS = {
   torch_off:      ()=> setTorch(false),
 
   /* reading */
-  read_document:  ()=> { openView("read"); if (readStream) readNow(); else startRead().then(()=>setTimeout(readNow,1200)); },
+  read_document:  ()=> { openView("read"); if (readStream) readNow(); else startRead().then(ok=>{ if (ok) setTimeout(readNow,1200); }); },
 
   /* captions */
   captions_start: ()=> { openView("captions"); if (!captionsOn) startCaptions(); },
@@ -1574,9 +1741,8 @@ const ACTIONS = {
   text_smaller:   ()=> { S.scale=Math.max(90,S.scale-10); save("nv.scale",S.scale); applyScale(); syncSettings(); speak(T("textSmaller")); },
   verbose_brief:  ()=> { S.verb="brief"; save("nv.verb","brief"); syncSettings(); speak(T("verbSet",{v:T("verbBrief")})); },
   verbose_detail: ()=> { S.verb="detailed"; save("nv.verb","detailed"); syncSettings(); speak(T("verbSet",{v:T("verbDetailed")})); },
-  stop_everything:()=> { stopDetect(false); stopNav(false); if (captionsOn) stopCaptions();
-                         speechSynthesis.cancel(); speaking=false; speak(T("stopped")); },
-  listen_off:     ()=> { wantListen=false; followUp=false; GSAVE("nv.listen","0"); killRec(); mode="off"; setMic("idle"); speak(T("stopped")); }
+  stop_everything:()=> { stopDetect(false); stopRead(); stopNav(false); stopVoice(); speak(T("stopped")); },
+  listen_off:     ()=> { stopVoice(); speak(T("stopped")); }
 };
 
 /* A readable phrase for each action, so a tap produces the same
@@ -1682,9 +1848,9 @@ function matchIntent(c){
 
 /* Single entry point. source: 'voice' | 'chat' | 'touch' */
 function runAction(name, args, source){
+  if (!CURRENT) return false;
   const fn = ACTIONS[name];
   if (!fn) return false;
-  if (source === "touch" && PHRASE_FOR[name]) addBubble("user", T(PHRASE_FOR[name]));
   /* every doorway announces itself out loud (pages that greet on their own,
      like the guide, are left to do their talking) */
   if (PHRASE_FOR[name] && name !== "open_guide") speakAck(T(PHRASE_FOR[name]));
@@ -1693,73 +1859,18 @@ function runAction(name, args, source){
   return true;
 }
 /* Buttons are thin wrappers — they never duplicate logic. */
-function press(name, args){ buzz(HAPTIC.ok); return runAction(name, args, "touch"); }
+function press(name, args){ if (!CURRENT) return false; buzz(HAPTIC.ok); return runAction(name, args, "touch"); }
 
-/* ===================================================================
-   VOICE-DRIVEN ACCOUNTS — "create an account" / "log in", spoken or typed,
-   in any of the app's languages
-   =================================================================== */
-let pendingAsk = null;
+// Account requests open the private form. Names never grant access.
 const SIGNUP_RX = /(create (an |my |a )?account|sign ?up|register me|new account|создай (мне )?аккаунт|зарегистрируй|cr[ée]e[rz]? (un |mon )?compte|inscri[sv]|crear (una )?cuenta|reg[íi]strame|criar (uma )?conta|crea(re)? un account|registrami|konto erstellen|registrier|maak een account|registreren|skapa (ett )?konto|utw[óo]rz konto|za[łl][óo][żz] konto|hesap oluştur|kayıt ol|أنشئ حساب|انشئ حساب|إنشاء حساب|حساب بساز|ثبت نام|खाता बनाओ|नया खाता|注册|创建账户|開設|アカウント(を)?作|계정 만들|가입|створи (мені )?акаунт|зареєструй)/;
 const SIGNIN_RX = /(\blog ?in\b|\bsign ?in\b|войди|войти|connecte[- ]moi|me connecter|iniciar sesi[óo]n|entrar na (minha )?conta|accedi al|fammi accedere|melde mich an|anmelden|log mij in|inloggen|logga in|zaloguj|giriş yap|سجل دخول|تسجيل الدخول|وارد شو|ورود کن|लॉग इन|लॉगिन करो|登录|ログイン|로그인|увійди|увійти)/;
-
-function startVoiceSignup(){
-  pendingAsk = {type:"signup_name"};
-  speak(T("vsAskName"));
-}
-async function doVoiceSignup(raw){
-  const name = String(raw||"").replace(/[.?!,]/g,"").trim();
-  if (!name || name.length < 2){ speak(T("vsNoName")); pendingAsk = {type:"signup_name"}; return; }
-  if (!window.AUTH || !AUTH.voiceSignup){ speak(T("actionFailed")); return; }
-  try{
-    const a = await AUTH.voiceSignup(name);
-    if (!a){ speak(T("actionFailed")); return; }
-    pendingAsk = {type:"setup_condition"}; followUp = true;
-    speak(T("vsWelcome",{name}) + " " + T("vsAskCondition"));
-  }catch(e){ speak(T("actionFailed")); }
-}
-function startVoiceSignin(){
-  if (!window.AUTH){ speak(T("actionFailed")); return; }
-  const accounts = AUTH.list();
-  if (!accounts.length){ startVoiceSignup(); return; }
-  if (accounts.length === 1){ doVoiceSignin(accounts[0].name); return; }
-  pendingAsk = {type:"signin_name"};
-  speak(T("vsAskWho"));
-}
-function doVoiceSignin(raw){
-  const r = AUTH.voiceSignin(String(raw||"").replace(/[.?!,]/g,"").trim());
-  if (!r){ speak(T("vsNotFound")); pendingAsk = {type:"signin_name"}; return; }
-  if (r.needsPassword){ speak(T("vsNeedPw",{name:r.name})); }
-}
-/* first spoken setup: the person names their difficulty, VICA shapes the app */
-function applyVoiceCondition(c){
-  const conds = TO("conditions") || {};
-  const picked = [];
-  for (const [key,label] of Object.entries(conds)){
-    const words = String(label).toLowerCase().replace(/[^\p{L}\s]/gu," ").split(/\s+/).filter(w=>w.length>3);
-    if (words.some(w=>c.includes(w))) picked.push(key);
-  }
-  const extra = [
-    ["vision",   /(see|sight|eye|blind|зрен|глаз|вижу|voir|vue|yeux|vista|ojos|olhos|augen|sehen|ogen|syn|ögon|wzrok|göz|بصر|عين|چشم|बिनाई|आंख|视力|目|시력|зір)/],
-    ["hearing",  /(hear|deaf|слыш|слух|entend|sourd|o[íi]do|escut|ouvi|h[öo]r|geh[öo]r|s[łl]ysz|duy|سمع|شنو|सुन|听|耳|청각|чую)/],
-    ["motor",    /(walk|move|wheelchair|leg|ход|двига|коляс|ноги|march|jamb|camin|pierna|andar|perna|geh|lauf|lopen|g[åa]|chodz|y[üu]r[üu]|مشي|حرك|راه رفتن|चल|走|歩|걷|ходити)/],
-    ["cognitive",/(memory|forget|памят|забыв|m[ée]moire|oubli|memoria|olvid|mem[óo]ria|esquec|ged[äa]cht|vergess|geheugen|minne|pami[ęe][ćc]|haf[ıi]za|unut|ذاكرة|نسي|حافظه|فراموش|याद|भूल|记忆|忘|기억|пам)/],
-    ["chronic",  /(health|pressure|diabet|heart|болезн|давлен|сердц|диабет|sant[ée]|tension|c[œo]ur|salud|coraz[óo]n|sa[úu]de|cora[çc][ãa]o|gesundheit|herz|gezondheid|hart|h[äa]lsa|hj[äa]rta|zdrowi|serc|sa[ğg]l[ıi]k|kalp|صحة|قلب|سلامتی|سکر|सेहत|दिल|健康|心脏|心臓|건강|심장|тиск|серц)/],
-    ["speech",   /(speak|talk|voice trouble|говор|речь|parle|habla|fala|sprech|spreken|tala|m[óo]wi|konu[şs]|كلام|نطق|صحبت|बोल|说话|話す|말하|мовлен)/],
-    ["mood",     /(lonely|sad|alone|одинок|грустн|seul|triste|solo|sozinho|einsam|traurig|eenzaam|ensam|samotn|yaln[ıi]z|وحيد|حزين|تنها|अकेल|उदास|孤独|寂し|외로|самотн)/]
-  ];
-  for (const [k,rx] of extra) if (rx.test(c) && !picked.includes(k)) picked.push(k);
-  if (!picked.length){ pendingAsk = {type:"setup_condition"}; speak(T("vsCondUnknown")); return; }
-  tailorFromConditions(picked, false);
-  if (window.AUTH && AUTH.saveConditions) AUTH.saveConditions(picked);
-  speak(T("vsCondSet"));
-}
 
 /* ===================================================================
    THE BRAIN — every feature reachable by speech or text
    =================================================================== */
 let rehearsing = false;
 function handle(raw){
+  if (!CURRENT) return;
   const c = String(raw||"").toLowerCase().trim();
   const say = (s)=>speak(s);
   followUp = true;   /* after the reply, the mic reopens by itself */
@@ -1767,17 +1878,23 @@ function handle(raw){
   /* dictating a note takes priority */
   if (noteCapture){ noteCapture = false; addNote(raw.trim()); openView("notes"); return; }
 
-  /* VICA asked a question — this is the answer */
-  if (pendingAsk){
-    const ask = pendingAsk; pendingAsk = null;
-    if (ask.type === "signup_name"){ doVoiceSignup(raw); return; }
-    if (ask.type === "signin_name"){ doVoiceSignin(raw); return; }
-    if (ask.type === "setup_condition"){ applyVoiceCondition(c); return; }
+  if (SIGNUP_RX.test(c) || SIGNIN_RX.test(c) || /\b(?:switch|change) (?:accounts?|users?|profiles?)\b|sign out|log out|my account|сменить аккаунт|выйти из аккаунта/.test(c)){
+    openView("account");
+    speak(S.lang === "en" ? "My account. The microphone is off. Choose Switch account or Sign out." : T("acTitle"));
+    return;
+  }
+  if (/^(?:stop listening|turn off (?:the )?(?:mic|microphone)|выключи микрофон)[.!?]?$/.test(c)){
+    runAction("listen_off"); return;
   }
 
-  /* she can open the door herself: spoken or typed account creation/login */
-  if (SIGNUP_RX.test(c)){ startVoiceSignup(); return; }
-  if (!/(sign out|log out|выйти|выход)/.test(c) && SIGNIN_RX.test(c)){ startVoiceSignin(); return; }
+  if (currentView === "nav"){
+    if (/^(start guidance|let[’']?s go together|start walking|начать сопровождение|пойдём вместе)[.!?]?$/.test(c)){
+      if (navDest) liveGuide(navRun); else speak(el.navInfo.textContent || T("navPh"));
+      return;
+    }
+    if (/^(stop guidance|stop navigation|останови маршрут)[.!?]?$/.test(c)){ stopNav(true); return; }
+    if (/^(how far|repeat directions|сколько осталось)/.test(c)){ speak(el.navInfo.textContent || T("navPh")); return; }
+  }
 
   /* spoken readings come before everything: "my blood pressure is 130 over 85" */
   const bpm = c.match(/(?:blood pressure|давлени\w*)\D{0,14}?(\d{2,3})\s*(?:over|on|на|\/|,| )\s*(\d{2,3})/);
@@ -1809,8 +1926,7 @@ function handle(raw){
 
   /* global stop */
   if (/^(stop|стоп|хватит|останови|прекрати|отмена)/.test(c)){
-    stopDetect(false); stopNav(false); if (captionsOn) stopCaptions();
-    speechSynthesis.cancel(); speaking=false; say(T("stopped")); return;
+    runAction("stop_everything"); return;
   }
   /* repeat */
   if (/(say that again|repeat|what did you say|повтори|что ты сказала|ещё раз|еще раз)/.test(c)){ say(lastSpoken || T("repeatNone")); return; }
@@ -1838,7 +1954,7 @@ function handle(raw){
 
   /* reading (OCR) */
   if (/(read this|read it|read the|what does (this|it) say|прочит|что здесь написано|что тут написано)/.test(c)){
-    openView("read"); if (readStream) readNow(); else startRead().then(()=>setTimeout(readNow,1200)); return;
+    openView("read"); if (readStream) readNow(); else startRead().then(ok=>{ if (ok) setTimeout(readNow,1200); }); return;
   }
   /* captions */
   if (/(caption|subtitle|субтитр)/.test(c)){ openView("captions"); if (!captionsOn) startCaptions(); return; }
@@ -1978,12 +2094,14 @@ function aiChat(text, fallback){
   }).then(r => r.ok ? r.json() : Promise.reject(new Error("HTTP "+r.status)))
     .then(d => {
       clearTimeout(timer);
+      if (!CURRENT) return;
       if (d && d.response_text) speak(d.response_text); else fallback();
       const v = d && AI_ACTION_VIEW[d.action]; if (v) openView(v);
     })
-    .catch(()=>{ clearTimeout(timer); fallback(); });
+    .catch(()=>{ clearTimeout(timer); if (CURRENT) fallback(); });
 }
 function sendChat(){
+  if (!CURRENT) return;
   const t = el.chatInput.value.trim(); if (!t) return;
   el.chatInput.value = ""; addBubble("user", t); handle(t);
 }
@@ -2056,10 +2174,11 @@ el.cfgImport.addEventListener("click", ()=>{
 
 /* battery awareness */
 async function watchBattery(){
-  if (!navigator.getBattery) return;
+  if (!CURRENT || !navigator.getBattery) return;
   try{
     const b = await navigator.getBattery();
     const upd = ()=>{
+      if (!CURRENT) return;
       const p = Math.round(b.level*100);
       el.battVal.textContent = p + "%";
       if (p <= 15 && !b.charging && S.model !== "t"){
@@ -2122,6 +2241,7 @@ function buildGreeting(){
   return T("greeting",{daypart:dp});
 }
 function applyLang(){
+  if (typeof updateAccessLabels === "function") updateAccessLabels(S.lang);
   document.documentElement.lang = S.lang;
   document.documentElement.dir = (S.lang==="ar"||S.lang==="fa") ? "rtl" : "ltr";
   el.langSelect.value = S.lang;
@@ -2253,7 +2373,7 @@ function renderAAC(){
   });
 }
 /* symptom & vitals log */
-let SYM = JSON.parse(LS("nv.sym","[]"));
+let SYM = [];
 function renderSymChips(){
   if (!el.symChips) return;
   el.symChips.innerHTML = "";
@@ -2268,7 +2388,7 @@ function renderSym(){
   el.symList.innerHTML="";
   SYM.slice().reverse().slice(0,20).forEach(s=>{
     const d=document.createElement("div"); d.className="item";
-    d.innerHTML=`<div class="main"><div class="t1">${s.what}</div><div class="t2">${new Date(s.t).toLocaleString(S.lang==="ru"?"ru-RU":"en-US")}</div></div>`;
+    recordText(d,`${s.what}`,`${new Date(s.t).toLocaleString(S.lang==="ru"?"ru-RU":"en-US")}`);
     el.symList.append(d);
   });
 }
@@ -2331,52 +2451,56 @@ function applyScale(){
 /* ===================================================================
    SIGN-IN HOOK — auth.js calls this once a person is authenticated
    =================================================================== */
-let greeted = false, greetHeard = false;
-function greetNow(text){
-  if (greeted) return; greeted = true;
-  const g = text || buildGreeting(); addBubble("vica", g); lastSpoken = g;
-  const attempt = ()=>{ try{
-    speechSynthesis.cancel();
-    const u = utter(g);
-    u.onstart = ()=>{ greetHeard=true; speaking=true; setMic("speak"); };
-    u.onend = u.onerror = ()=>{ speaking=false; setMic("idle"); wantListen=true; startWake(); };
-    speechSynthesis.speak(u);
-  }catch(e){ wantListen=true; startWake(); } };
-  attempt();
-  setTimeout(()=>{ if (!speaking && !wantListen){ wantListen=true; startWake(); } }, 2500);
-  /* phones block speech until the person touches the screen once — so the
-     spoken hello simply waits for that very first touch */
-  setTimeout(()=>{
-    if (greetHeard) return;
-    document.body.addEventListener("pointerdown", function retry(ev){
-      document.body.removeEventListener("pointerdown", retry);
-      if (!greetHeard && !speaking && !ev.target.closest("button,a,input,select,textarea")) attempt();
-    });
-  }, 700);
+// Read storage only after the account has been authenticated. Moving the
+// account prefix alone would still leave the old arrays in memory.
+function loadRecords(){
+  function read(key, fallback){
+    try{
+      const data = JSON.parse(LS("nv." + key, "null"));
+      if (data && typeof data === "object" && Array.isArray(data) === Array.isArray(fallback)) return data;
+    } catch { /* Leave other records available if one entry is unreadable. */ }
+    return fallback;
+  }
+  LOG = read("log", []); ITEMS = read("items", {});
+  alarms = read("alarms", []); appts = read("appts", []);
+  sos = read("sos", []); notes = read("notes", []);
+  MC = read("mc", {}); SYM = read("sym", []);
+  VITALS = read("vitals", {pulse:null,sys:null,dia:null,at:null,source:null});
+  VITLOG = read("vitlog", []);
 }
-
 /* called by auth.js */
 window.vicaSignIn = function(account, isNew){
+  if (CURRENT || !account?.id || !window.AUTH || AUTH.current() !== account) return;
   ACCT = account; CURRENT = account.id;
-  if (window.SYNC && account.cloud) SYNC.attach(account.id);
-  loadS();
+  if (window.SYNC) SYNC.attach(account.cloud ? account.id : "");
+  loadS(); loadRecords();
   if (isNew) tailorFromConditions(account.conditions || [], false);
   else { S.conditions = account.conditions || []; applyScale(); }
   /* details saved at sign-up flow into the app itself */
   seedFromAccount(account, isNew);
   el.acctBtn.hidden = false;
   applyLang(); syncSettings(); watchBattery(); armCheckin();
-  if (S.fall) setFall(true);
+  loadLangPack(S.lang, ()=>{ if (ACCT === account) applyLang(); });
+  if (!isNew && S.fall) setFall(true);
   openView("home");
-  greeted = false;
-  greetNow(isNew ? buildGreeting() : T("welcomeBack",{name: account.name}));
+  setMic("idle");
+  speak(isNew ? el.greetText.textContent : T("welcomeBack",{name: account.name}));
 };
 window.vicaSignOut = function(){
-  ACCT = null; CURRENT = "";
-  stopDetect(false); stopNav(false); if (captionsOn) stopCaptions();
-  speechSynthesis.cancel(); speaking=false; wantListen=false; killRec();
+  CURRENT = ""; ACCT = null; currentView = "";
+  window.SYNC?.attach("");
+  stopVoice(); stopDetect(false); stopRead(); stopNav(false);
+  clearTimeout(fallTimer); clearTimeout(vitAlertTimer); clearInterval(checkinTimer);
+  fallPending = vitAlertPending = checkinPending = false;
+  window.removeEventListener("devicemotion",onMotion);
+  if (braceDevice?.gatt?.connected) braceDevice.gatt.disconnect();
+  braceDevice = null;
+  document.querySelectorAll(".view.active").forEach(v=>v.classList.remove("active"));
+  document.body.classList.add("on-auth");
   el.acctBtn.hidden = true;
-  greeted = false;
+  el.chatLog.textContent = el.liveLine.textContent = el.readResult.textContent = el.capBox.textContent = lastSpoken = "";
+  document.querySelectorAll(".view:not(.auth) input,.view:not(.auth) textarea").forEach(input=>{ input.value = ""; });
+  loadRecords();
 };
 window.vicaRetailor = function(conds){ tailorFromConditions(conds, true); };
 
@@ -2384,7 +2508,7 @@ window.vicaRetailor = function(conds){ tailorFromConditions(conds, true); };
 function seedFromAccount(a, _isNew){
   const d = a.details || {};
   /* medical card */
-  const mc = JSON.parse(LS("nv.mc","{}"));
+  const mc = MC;
   let touched = false;
   if (!mc.name && a.name){ mc.name = a.name; touched = true; }
   if (!mc.blood && d.blood){ mc.blood = d.blood; touched = true; }
@@ -2418,16 +2542,13 @@ el.langSelect.addEventListener("change", ()=>setLang(el.langSelect.value));
 const voiceSel = document.getElementById("voiceSelect");
 if (voiceSel) voiceSel.addEventListener("change", ()=>{
   const code = (I18N[S.lang].tts || "en-US").split("-")[0];
-  GSAVE("nv.voice." + code, voiceSel.value);
+  save("nv.voice." + code, voiceSel.value);
   speak(T("voiceSet"));
 });
 el.profileSelect.addEventListener("change", ()=>setProfile(el.profileSelect.value));
 el.acctBtn.addEventListener("click", ()=>press("open_account"));
 const setNeedsBtn = document.getElementById("setNeeds");
 if (setNeedsBtn) setNeedsBtn.addEventListener("click", ()=>press("open_account"));
-const floatMic = document.getElementById("floatMic"), floatChat = document.getElementById("floatChat");
-if (floatMic) floatMic.addEventListener("click", ()=>micTap());
-if (floatChat) floatChat.addEventListener("click", ()=>{ openView("chat"); speakAck(T("tileChat")); });
 el.guideBtn.addEventListener("click", ()=>press("open_guide"));
 el.allFeaturesBtn.addEventListener("click", ()=>press("open_all"));
 el.guideSpeak.addEventListener("click", speakWholeGuide);
@@ -2436,15 +2557,11 @@ el.guidePractice.addEventListener("click", ()=>{ openView("help"); setRehearse(t
 loadS(); applyLang(); applyScale(); syncSettings(); setMic("idle");
 /* the active language's full pack loads immediately, then texts refresh */
 loadLangPack(S.lang, ()=>{ applyLang(); });
-/* VICA remembers she was listening: resume the wake-word ear on return.
-   (Speech output still needs one tap — browsers require it — so the mic
-   comes back silently and the first reply follows the first touch.) */
-if (GLS("nv.listen","") === "1" && SR){
-  wantListen = true;
-  setTimeout(()=>{ if (mode === "off") startWake(); }, 800);
-}
-
-window.addEventListener("load", ()=>{ setTimeout(()=>{ if (window.AUTH) AUTH.start(); }, 300); });
+// Auth is the final script. Never restore a microphone or unlocked session.
+document.addEventListener("visibilitychange", ()=>{
+  if (document.hidden && CURRENT){ stopVoice(); stopDetect(false); stopRead(); stopNav(false); }
+});
+window.addEventListener("pageshow", e=>{ if (e.persisted && CURRENT) location.reload(); });
 document.body.addEventListener("pointerdown", function once(){ ac(); document.body.removeEventListener("pointerdown", once); });
 window.addEventListener("online",  ()=>{ if (window.AUTH){ AUTH.renderCloudBadges(); AUTH.renderCloudStatus(); } });
 window.addEventListener("offline", ()=>{ if (window.AUTH){ AUTH.renderCloudBadges(); AUTH.renderCloudStatus(); } });
@@ -2456,7 +2573,7 @@ if ("serviceWorker" in navigator){
       const nw = reg.installing;
       if (!nw) return;
       nw.addEventListener("statechange", () => {
-        if (nw.state === "activated" && navigator.serviceWorker.controller &&
+        if (!CURRENT && nw.state === "activated" && navigator.serviceWorker.controller &&
             !sessionStorage.getItem("nv.reloaded")){
           sessionStorage.setItem("nv.reloaded", "1");
           location.reload();

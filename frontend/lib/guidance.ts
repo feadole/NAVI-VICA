@@ -3,6 +3,10 @@ import type { Point, Walk } from "./walking";
 type Command = (text: string) => boolean;
 let active: Command | undefined;
 
+export function resetGuidanceCommands() {
+  active = undefined;
+}
+
 // Only the focused screen can consume a voice command. A delayed blur from an
 // older screen must not unregister the newly focused one.
 export function registerGuidance(handler: Command) {

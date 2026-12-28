@@ -13,6 +13,11 @@ type Screen = {
 let screen: Screen | undefined;
 let pending: CallOffer | undefined;
 
+export function resetContactCommands() {
+  pending = undefined;
+  screen = undefined;
+}
+
 // A personal contact must be a full phone number. Never build links from
 // dictated numbers, short codes, extension controls, URL parameters or USSD.
 export function contactNumber(phone: string) {

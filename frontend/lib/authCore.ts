@@ -52,6 +52,7 @@ export function readCallback(url: string, expected: string): Reply | null {
 export function authError(error: unknown) {
   const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
   switch (code) {
+    case "storage_unavailable": return "This device couldn’t save or open your account. Allow site storage and use a secure browser.";
     case "email_not_confirmed": return "Open the confirmation email first, then sign in.";
     case "invalid_credentials": return "Check your email and password or request a sign-in link.";
     case "weak_password": return "Try a longer password with a mix of letters, numbers and symbols.";

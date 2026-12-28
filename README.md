@@ -1,33 +1,43 @@
-# NAVI-VICA — Visually-Intelligent Cognitive Assistant
+# NAVI-VICA
 
-A voice-first care companion for elderly and disabled users. One repository, two clients, one optional AI backend:
+Adole Faith’s voice-first assistive companion brings conversation, reading and navigation together. The phone works independently. NAVI-BI is a companion concept with six communication setups you can try in the mobile app.
 
-| Part | Folder | What it is |
-|------|--------|------------|
-| **Web app (PWA)** | [`web/`](web/) | The production app deployed on Vercel — works fully offline, on-device AI |
-| **Mobile app** | [`frontend/`](frontend/) | Expo / React Native app (iOS, Android, web) |
-| **AI backend** | [`backend/`](backend/) | FastAPI server: server-side YOLOv9 + Gemini scene analysis & chat |
+## Start with your own profile
 
-## Web app (`web/`) — the primary version
+Choose **Create account** on your first visit. Use a unique password and a test address for review. Tap **Listen** to hear instructions. VICA keeps the microphone off during sign-in. A link to a private screen opens sign-in first.
 
-Deployed at **https://navi-vica-v10.vercel.app**. Plain HTML/CSS/JS PWA, no build step.
+From Home, open **My account** to personalize VICA or **Switch account** to let someone else sign in. The spoken command “Switch account” opens the account controls and pauses the microphone. Each person unlocks their own profile.
 
-Features:
-- **Detect** — on-device YOLOv9 object detection (ONNX Runtime Web, model sizes 9–102 MB), profile-aware guidance (mobility / vision / cognitive / health)
-- **Navigate** — Leaflet + OpenStreetMap walking routes, place search (Overpass), "take me home"
-- **Voice** — wake-word ("VICA"), voice commands, live captions, AAC strip
-- **Read** — camera OCR read-aloud (Tesseract.js)
-- **Care** — medication alarms & appointments, symptom/vitals log, health card, doctor summary export
-- **Safety** — SOS calls, location sharing, fall detection, scheduled check-ins, scam checker, panic button
-- **Accounts** — local-first accounts with optional Supabase cloud sync (see [`web/SETUP.md`](web/SETUP.md)); everything works offline and syncs when signal returns
-- **18 full languages** — every language has complete UI text, chat replies, and native spoken command phrases (packs in [`web/lang/`](web/lang/), loaded on demand and cached for offline)
-- **Voice-first, always attentive** — wake-word listening resumes automatically after every command and across visits; say "VICA" any time. Natural system voices are chosen automatically, with a voice picker in Settings
-- **One-screen home** — mic, status, and the four main actions all visible without scrolling
+| Review entry | Source | What you can try |
+| --- | --- | --- |
+| `/` | [Mobile app](frontend/README.md) | Voice and text in one conversation, reading a page aloud, scene descriptions, walking routes, reminders, emergency contacts and NAVI-BI |
+| `/classic/index.html` | [Original web app](web/) | Email or phone sign-in, a language selector, AAC, appointments, health card, notes, care settings and the original web tools |
+| Optional server | [Backend](backend/) | FastAPI endpoints for cloud processing when configured |
 
-Configuration lives in [`web/config.js`](web/config.js):
-- `SUPABASE_URL` / `SUPABASE_ANON_KEY` — optional cloud accounts & sync
-- `SITE_URL` — used in password-reset links
-- `BACKEND_URL` — optional: point at the FastAPI backend below and chat questions the on-device rules can't answer are answered by Gemini AI (graceful fallback when offline/unset)
+The two clients have separate account stores. Choose **Use the original web app** at mobile sign-in for the original tools. Existing web passwords work only where the corresponding record is available. The preview has its own address. It cannot see another deployment’s device records. Legacy accounts created with only a spoken name remain stored but require an ownership check before they can be migrated. A spoken name cannot unlock private records.
+
+## Privacy and assistive limits
+
+- Mobile device accounts encrypt their profiles on the device. Keep your password safe. Device accounts have no recovery email or cross-device sync. The original web client hashes passwords and keeps records in ordinary browser storage. Use fictional information for review.
+- [Mobile Google and email sign-in](frontend/docs/sign-in.md) and [original web cloud setup](web/SETUP.md) require a configured Supabase project. Provider credentials and service keys do not belong in this repository.
+- Tap the microphone to start speaking. Use the stop control to end a session. Speech services can require internet and process audio outside the phone. A powered-off phone cannot respond. Background operation depends on the native build and operating system.
+- The camera can miss hazards. Scene descriptions use repeated detections. Walking directions use map data and GPS. Neither establishes safe passage. The mobile **Distance** view needs supported depth hardware and recent reliable samples. Step equivalents require the person’s measured step length. See [the review guide](frontend/README.md) for details.
+- Browser support for vibration, alerts, location and speech varies. Native functionality must be checked on real devices before field use.
+
+## Run and review
+
+Use Node.js 22.13 or newer. From the repository root, run the following for a browser review.
+
+```sh
+RNLLAMA_SKIP_POSTINSTALL=1 npm ci --prefix frontend
+npm --prefix frontend run typecheck
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run preview
+node --test tests/*.test.mjs
+```
+
+[The Vercel configuration](vercel.json) builds the mobile client and copies only the original web client’s runtime assets under `classic/`. Preview builds serve `frontend/dist/web`. Direct navigation routes use the mobile sign-in gate. Both clients keep separate offline caches. For a standalone Classic build, serve `web/` at a secure origin. Use the [native instructions](frontend/README.md) for iOS and Android and install native dependencies without the web-only skip flag.
 
 ## Backend (`backend/`)
 
@@ -46,21 +56,3 @@ pip install -r requirements.txt
 uvicorn server:app --reload
 ```
 YOLOv9 weights (`yolov9c.pt`) download automatically on first scene analysis.
-
-## Mobile app (`frontend/`)
-
-The [Expo mobile app](frontend/README.md) lets you continue a conversation by voice or text, read printed pages aloud, follow spoken walking directions, confirm a medicine reminder and find a trusted contact by name or relationship. The six NAVI-BI communication setups are available as an in-app preview of the companion concept. No aircraft is required.
-
-Guest access works without credentials. [Google and email login](frontend/docs/sign-in.md) require a configured Supabase project. On-device chat is optional. Scene analysis needs a trusted backend. The browser preview and native builds have different microphone, camera and notification capabilities.
-
-```sh
-cd frontend
-npm ci
-npm start
-```
-
-See the [mobile review guide](frontend/README.md) for device builds, permissions, testing and known limits.
-
-## Deploying the web app to Vercel
-
-The repo root has a `vercel.json` that serves `web/` as a static site — import the repo into Vercel and it deploys as-is, or run `vercel deploy` from the root.

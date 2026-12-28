@@ -1,5 +1,39 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "outputDirectory": "web"
+  "outputDirectory": "frontend/dist/web",
+  "rewrites": [
+    {
+      "source": "/classic/:path*",
+      "destination": "/classic/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/classic",
+      "destination": "/classic/index.html",
+      "permanent": false
+    }
+  ],
+  "buildCommand": "npm --prefix frontend run preview",
+  "installCommand": "RNLLAMA_SKIP_POSTINSTALL=1 npm ci --prefix frontend --no-audit --no-fund"
 }

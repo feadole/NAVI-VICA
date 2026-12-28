@@ -148,8 +148,13 @@ export function markTaken(medId: string) {
 }
 
 export function attachAlarmResponses(onOpenAlarm: (medId: string) => void) {
+  const current = captureProfile();
+  let attached = true;
   let last: string | undefined;
   function open({ notification: { request, date } }: Notifications.NotificationResponse) {
+    // A native event may already be queued while account switching removes
+    // this listener. Never open or consume it on behalf of a different user.
+    if (!attached || !current()) return;
     const id = request.content.data?.medId;
     if (typeof id !== "string") return;
     Notifications.clearLastNotificationResponse();
@@ -163,5 +168,5 @@ export function attachAlarmResponses(onOpenAlarm: (medId: string) => void) {
   const sub = Notifications.addNotificationResponseReceivedListener(open);
   const initial = Notifications.getLastNotificationResponse();
   if (initial) open(initial);
-  return () => sub.remove();
+  return () => { attached = false; sub.remove(); };
 }

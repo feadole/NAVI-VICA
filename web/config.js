@@ -2,7 +2,7 @@
    NAVI-VICA — cloud configuration
    -------------------------------------------------------------------
    Paste your Supabase project details below to turn on cloud accounts.
-   Leave them empty and the app runs perfectly in device-only mode.
+   Leave them empty to use password accounts on the current device.
 
    Where to find these:  supabase.com → your project →
    Project Settings → API →  "Project URL"  and  "anon public" key.
@@ -13,7 +13,7 @@
 window.VICA_CONFIG = {
   SUPABASE_URL: "",       // e.g. "https://abcdefgh.supabase.co"
   SUPABASE_ANON_KEY: "",  // e.g. "eyJhbGciOiJIUzI1NiIsInR5cCI6..."
-  SITE_URL: "https://navi-vica-v10.vercel.app",  // for reset-password links
+  SITE_URL: "https://navi-vica-v10.vercel.app/classic/index.html",  // for reset-password links
 
   /* Optional AI backend (the FastAPI server in this repo's /backend folder).
      When set, chat questions the on-device rules can't answer are sent to

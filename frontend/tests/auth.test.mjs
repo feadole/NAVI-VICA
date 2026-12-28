@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
 import { authConfiguration, configuredProviders, readCallback } from "../lib/authCore.ts";
 import { sessionStorageAdapter } from "../lib/authStorage.ts";
@@ -137,4 +137,72 @@ test("voice reminder is a draft, only explicit commands reach a focused screen a
   voice.registerMedicine(handler);
   assert.deepEqual(events.slice(1), ["save", "cancel"]);
   assert.deepEqual(store.getState().medicines, []);
+});
+
+test("every app screen other than sign-in is inside the authenticated navigation group", () => {
+  const app = new URL("../app/", import.meta.url);
+  const screens = readdirSync(app).filter(file => file.endsWith(".tsx") &&
+    !["index.tsx", "_layout.tsx", "+html.tsx"].includes(file)).map(file => file.slice(0, -4));
+  const layout = readFileSync(new URL("_layout.tsx", app), "utf8");
+  const protectedSection = layout.match(/<Stack\.Protected guard=\{booted\}>([\s\S]*?)<\/Stack\.Protected>/);
+  assert.ok(protectedSection);
+  const registered = [...protectedSection[1].matchAll(/<Stack\.Screen name="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(registered.sort(), screens.sort());
+  assert.match(layout, /<Stack\.Protected guard=\{!booted\}>\s*<Stack\.Screen name="index" \/>\s*<\/Stack\.Protected>/);
+});
+
+test("profile vault seals writes, locks stale tasks and refuses to overwrite a damaged record", async () => {
+  const { data, store } = profileStore();
+  const records = new Map();
+  const vault = {
+    async seal(json) {
+      const token = "sealed-" + records.size;
+      records.set(token, json);
+      return token;
+    },
+    async open(token) {
+      if (!records.has(token)) throw new Error("Unreadable");
+      return records.get(token);
+    },
+  };
+  const user = { id:"device:abc", name:"Private", vault };
+  await store.loadState(user);
+  const active = store.captureProfile();
+  store.setState({contacts:[{id:"private-contact"}]});
+  store.setState({medicines:[{id:"private-dose"}]});
+  assert.equal(await store.flushProfile(), true);
+  const [key] = data.keys();
+  assert.equal(data.get(key), "sealed-1");
+  store.lockProfile();
+  assert.equal(active(), false);
+  assert.equal(store.getState().profile.name, "");
+  assert.deepEqual(store.getState().contacts, []);
+  store.setState({contacts:[{id:"stale-contact"}]});
+  await store.loadState(user);
+  assert.equal(active(), false);
+  assert.equal(store.getState().contacts[0].id, "private-contact");
+  assert.equal(store.getState().medicines[0].id, "private-dose");
+  store.lockProfile();
+  data.set(key, "damaged");
+  await assert.rejects(store.loadState(user), /open the saved profile/);
+  assert.equal(store.captureProfile()(), false);
+  store.setState({contacts:[]});
+  await store.flushProfile();
+  assert.equal(data.get(key), "damaged");
+});
+
+test("a failed profile save is visible until a successful retry", async () => {
+  const { store } = profileStore();
+  let full = true;
+  await store.loadState({ id:"device:test", name:"Sample", vault:{
+    async seal() { if (full) throw Error("Full"); return "sealed"; },
+  } });
+  store.setState({contacts:[{id:"unsaved"}]});
+  assert.equal(await store.flushProfile(), false);
+  assert.equal(store.getSaveWarning(), true);
+  assert.equal(store.getState().contacts[0].id, "unsaved");
+  full = false;
+  store.setState({});
+  assert.equal(await store.flushProfile(), true);
+  assert.equal(store.getSaveWarning(), false);
 });

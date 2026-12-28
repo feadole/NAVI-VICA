@@ -4,6 +4,13 @@ type Handler = (action: CameraCommand) => void;
 let listener: Handler | undefined;
 let pendingUntil = 0;
 
+export function resetCameraCommands() {
+  pendingUntil = 0;
+  const previous = listener;
+  listener = undefined;
+  previous?.("quiet");
+}
+
 export function queueCamera() {
   if (listener) listener("start");
   else pendingUntil = Date.now() + 5000;

@@ -81,6 +81,10 @@ export function takeDestination() {
 
 type WalkRequest = { destination: string; provider: MapsProvider };
 let walkRequest: WalkRequest | undefined;
+export function resetDirections() {
+  pending = null;
+  walkRequest = undefined;
+}
 export function prepareWalk(destination: string, provider: MapsProvider) {
   walkRequest = { destination, provider };
 }

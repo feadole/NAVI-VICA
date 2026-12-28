@@ -1,143 +1,84 @@
-import React, { useCallback, useState, useSyncExternalStore } from "react";
-import {
-  ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TextInput, View,
-} from "react-native";
-import { Pressable } from "../components/Pressable";
+import React, { useRef, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Card, PillButton, Row, ScreenHeader } from "../components/ui";
-import { colors, font, space, type } from "../theme";
-import {
-  authConfigured, emailAuth, getAccount, getAuthNotice, signOut, socialAuth, socialProviders, subscribeAuth,
-} from "../lib/auth";
-import { authError, providers, type SocialProvider } from "../lib/authCore";
-
-const brandIcons = {
-  google: "logo-google", github: "logo-github", apple: "logo-apple", azure: "logo-microsoft",
-} as const satisfies Record<SocialProvider, keyof typeof Ionicons.glyphMap>;
-
-const home = () => router.dismissTo("/home");
+import { colors, type } from "../theme";
+import { getAccount, signOut, subscribeAuth } from "../lib/auth";
+import { flushProfile, getState, setState, subscribe } from "../lib/store";
+import { speak } from "../lib/speech";
+import { endVoice } from "../lib/conversation";
 
 export default function Account() {
   const account = useSyncExternalStore(subscribeAuth, getAccount);
-  const notice = useSyncExternalStore(subscribeAuth, getAuthNotice);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [error, setError] = useState("");
-
-  useFocusEffect(useCallback(() => () => {
-    setPassword("");
-    setEmail("");
-    setError("");
-  }, []));
-
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
-    Keyboard.dismiss();
-    setError("");
+  const { profile } = useSyncExternalStore(subscribe, getState);
+  const [error,setError] = useState("");
+  const [busy,setBusy] = useState(false);
+  const locked = useRef(false);
+  const name = profile.name || account?.name || "Your profile";
+  if (!account) return null;
+  const device = !!account.vault;
+  async function leave(switching: boolean, discard = false) {
+    if (locked.current) return;
+    locked.current = true;
     setBusy(true);
-    setPassword("");
+    setError("");
+    endVoice();
     try {
-      await action();
-    } catch (err) {
-      setError(account ? "Couldn’t sign out. Check your connection and try again." : authError(err));
-    } finally {
-      setBusy(false);
-    }
+      if (!discard && !await flushProfile()) {
+        const message = "Some changes weren’t saved. Free storage and retry, or sign out without those changes.";
+        setError(message);
+        speak(message,{private:true,force:true});
+        return;
+      }
+      await signOut(switching);
+    } catch {
+      setError("Couldn’t sign out. Check your connection and try again.");
+    } finally { locked.current = false; setBusy(false); }
   }
-
-  function submit(link = false) {
-    const address = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setError("Enter your email address.");
-    if (!link && !password) return setError("Enter your password.");
-    if (!link && creating && password.length < 8) return setError("Use at least eight characters for your password.");
-    void run(() => emailAuth(link ? "link" : creating ? "signUp" : "signIn", address, password));
-  }
-
-  return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
-      <ScreenHeader title="Account" onBack={() => router.canGoBack() ? router.back() : home()} />
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <Card style={styles.card}>
-          <View style={styles.icon}>
-            <Ionicons name={account ? "person-circle" : "person-outline"} color={colors.terraDeep} size={30} />
+  const chevron = <Ionicons name="chevron-forward" color={colors.muted} size={20}/>;
+  return <SafeAreaView style={styles.page} edges={["top","left","right"]}>
+    <ScreenHeader title="My account" onBack={()=>router.canGoBack()?router.back():router.replace("/home")}/>
+    <ScrollView contentContainerStyle={styles.body}>
+      <Card style={styles.card}>
+        <View style={styles.identity}>
+          <View style={styles.avatar}>
+            <Ionicons name="person" color={colors.cyan} size={26}/>
           </View>
-          <Text accessibilityRole="header" style={type.h2}>
-            {account ? "You’re signed in" : authConfigured ? "Your VICA account" : "Guest profile"}
-          </Text>
-          {account && <Text style={type.bodyBold}>{account.email || account.name}</Text>}
-          <Text style={type.body}>
-            {account
-              ? "Your profile on this device is separate from the guest profile. Sign out before lending your phone to someone else."
-              : authConfigured
-                ? "Sign in for your own profile on this device, or use VICA as a guest. Enter your password privately."
-                : "Google and email sign-in aren’t connected in this build. You can talk to VICA and use the tools as a guest."}
-          </Text>
-          <Text style={type.sub}>Your local history and health entries stay on this device. Signing in does not move them to another phone.</Text>
-        </Card>
-
-        {busy && <ActivityIndicator accessibilityLabel="Working" size="large" color={colors.terraDeep} />}
-        {!!error && <Text accessibilityRole="alert" style={[type.bodyBold, { color: colors.rose }]}>{error}</Text>}
-        {notice && !error ? <Text accessibilityLiveRegion="polite" style={type.bodyBold}>{notice}</Text> : null}
-        {account ? (
-          <>
-            <PillButton label="Open VICA" onPress={home} />
-            {!busy && <PillButton label="Sign out on this device" kind="soft" onPress={() => run(signOut)} />}
-          </>
-        ) : (
-          <>
-            {authConfigured && !busy && <>
-              {socialProviders.map(provider => (
-                <PillButton key={provider} label={"Continue with " + providers[provider]} kind="soft"
-                  icon={<Ionicons name={brandIcons[provider]} size={22} color={colors.ink} />}
-                  onPress={() => run(() => socialAuth(provider))} />
-              ))}
-              <Card style={styles.card}>
-                <Text style={type.h3}>{creating ? "Create an account" : "Sign in with email"}</Text>
-                <Text style={type.bodyBold}>Email address</Text>
-                <TextInput value={email} onChangeText={setEmail} accessibilityLabel="Email address"
-                  autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address"
-                  placeholder="name@example.com" placeholderTextColor={colors.muted} style={styles.input} />
-                <Text style={type.bodyBold}>Password</Text>
-                <TextInput value={password} onChangeText={setPassword} accessibilityLabel="Password"
-                  secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete={creating ? "new-password" : "current-password"}
-                  placeholder={creating ? "At least 8 characters" : "Your password"} placeholderTextColor={colors.muted}
-                  returnKeyType="go" onSubmitEditing={() => submit()} style={styles.input} />
-                <PillButton label={creating ? "Create account" : "Sign in"} onPress={() => submit()} />
-                {!creating && <Pressable accessibilityRole="button" style={styles.link} onPress={() => submit(true)}>
-                  <Text style={styles.linkText}>Email me a sign-in link</Text>
-                </Pressable>}
-                <Pressable accessibilityRole="button" style={styles.link} onPress={() => {
-                  setCreating(!creating);
-                  setPassword("");
-                  setError("");
-                }}>
-                  <Text style={styles.linkText}>{creating ? "I already have an account" : "Create an account"}</Text>
-                </Pressable>
-              </Card>
-            </>}
-            {!busy && <PillButton label="Continue as guest" kind={authConfigured ? "outline" : "primary"} onPress={home} />}
-            {!authConfigured && <Row title="Personalize this device" subtitle="Set your name and first shortcut"
-              icon={<Ionicons name="options-outline" color={colors.terraDeep} size={22} />}
-              right={<Ionicons name="chevron-forward" color={colors.muted} size={18} />}
-              onPress={() => router.push("/setup")} />}
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
-  );
+          <View style={{flex:1,gap:3}}>
+            <Text accessibilityRole="header" style={type.h3}>{name}</Text>
+            <Text selectable style={type.body}>{account.email}</Text>
+          </View>
+        </View>
+        <Text style={type.sub}>{device ? "This account and its encrypted profile stay on this device." +
+          (Platform.OS === "web" ? " Use the same browser and web address to sign in again." : " Sign in here to return to this profile.") :
+          "Your account is connected. Your preferences, contacts and health records stay on this device."}</Text>
+      </Card>
+      <Row title="Personalize VICA" subtitle="Change your name and first shortcut" onPress={()=>router.navigate("/setup")}
+        icon={<Ionicons name="options-outline" size={23} color={colors.cyan}/>} right={chevron}/>
+      <Row title="Voice and accessibility" subtitle="Speech, language, button feedback and vibration" right={chevron}
+        icon={<Ionicons name="volume-high" size={23} color={colors.cyan}/>} onPress={()=>router.navigate("/settings")}/>
+      <Text style={type.body}>Switching accounts signs you out and clears the current conversation. Each person uses their own password.</Text>
+      {!!error && <Text style={[type.body,{color:colors.rose}]} accessibilityRole="alert">{error}</Text>}
+      {busy ? <ActivityIndicator size="large" color={colors.cyan} /> : <>
+        {error.startsWith("Some changes") ? <>
+          <PillButton label="Retry saving" onPress={()=>{setState({});void leave(false);}}/>
+          <PillButton label="Sign out without saving" kind="red" onPress={()=>void leave(false,true)}/>
+        </> : <>
+          <PillButton label="Switch account" onPress={()=>void leave(true)}
+            icon={<Ionicons name="people" color={colors.white} size={23}/>}/>
+          <PillButton label="Sign out" kind="outline" onPress={()=>void leave(false)}/>
+        </>}
+      </>}
+    </ScrollView>
+  </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  body: { padding: space.screen, paddingTop: 8, paddingBottom: 40, gap: 14 },
-  card: { padding: 18, gap: 12 },
-  icon: { backgroundColor: colors.terraFaintBg, width: 52, height: 52, borderRadius: 18,
-    alignItems: "center", justifyContent: "center" },
-  input: { minHeight: 54, backgroundColor: colors.bg, color: colors.ink, fontFamily: font.body,
-    fontSize: 17, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.fieldBorder, borderRadius: 15 },
-  link: { minHeight: 46, justifyContent: "center" },
-  linkText: { ...type.bodyBold, color: colors.terraDeep, textAlign: "center" },
+const styles=StyleSheet.create({
+  page:{flex:1,backgroundColor:colors.bg},
+  body:{paddingHorizontal:18,paddingTop:6,paddingBottom:36,gap:14,maxWidth:530,width:"100%",alignSelf:"center"},
+  card:{padding:17,gap:16},
+  identity:{flexDirection:"row",alignItems:"center",gap:12},
+  avatar:{alignItems:"center",justifyContent:"center",width:54,height:54,borderRadius:28,backgroundColor:colors.terraFaintBg},
 });
