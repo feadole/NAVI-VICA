@@ -1,225 +1,89 @@
-import React, { useRef, useState } from "react";
-import {
-  View, Text, ScrollView, TextInput, Pressable,
-  KeyboardAvoidingView, Platform, StyleSheet,
-} from "react-native";
+import React, { useRef, useState, useSyncExternalStore } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { colors, font, space, type } from "../theme";
-import { BackIcon, MicIcon, SendIcon, SpeakerIcon } from "../components/icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { ScreenHeader } from "../components/ui";
 import { WaveMark } from "../components/VoiceOrb";
+import { colors, font, space, type } from "../theme";
+import { useConversation, clearThread, editDraft, send, replay } from "../lib/conversation";
+import { getState, setState, subscribe } from "../lib/store";
 import { stop } from "../lib/speech";
-import { handleUtterance } from "../lib/brain";
+import { queueReading } from "../lib/reading";
 
-type Msg = { id: number; who: "me" | "vica"; text: string };
-
-const SUGGESTIONS = ["Find a pharmacy", "Take me home", "What’s around me?", "Show my medicines", "What time is it?"];
-
-export default function ChatScreen() {
-  const [messages, setMessages] = useState<Msg[]>([{
-    id: 0,
-    who: "vica",
-    text: "Hi, I’m VICA. I can help you find a place, check a reminder or open a tool. What would you like to do?",
-  }]);
-  const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(true);
-  const voiceOnRef = useRef(true);
-  const scrollRef = useRef<ScrollView>(null);
-  const nextId = useRef(1);
-
-  const firstOpen = !messages.some((m) => m.who === "me");
-
-  function toggleVoice() {
-    const next = !voiceOn;
-    setVoiceOn(next);
-    voiceOnRef.current = next;
-    if (!next) stop();
-  }
-
-  async function send(raw: string) {
-    const text = raw.trim();
-    if (!text || busy) return;
-    setDraft("");
-    setMessages((m) => [...m, { id: nextId.current++, who: "me", text }]);
-    setBusy(true);
-    try {
-      const reply = await handleUtterance(text, () => voiceOnRef.current);
-      setMessages((m) => [...m, { id: nextId.current++, who: "vica", text: reply.text }]);
-    } finally {
-      setBusy(false);
-    }
-  }
-
+export default function Chat() {
+  const {thread,busy,draft} = useConversation();
+  const {profile} = useSyncExternalStore(subscribe,getState);
+  const replies = profile.voiceReplies !== false;
+  const [clear,setClear] = useState(false);
+  const scroll = useRef<ScrollView>(null);
+  const disabled = !draft.trim() || busy;
   return (
-    <SafeAreaView style={styles.screen} edges={["top"]}>
-      {/* header — back chip, V avatar, name, speaker toggle */}
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button" accessibilityLabel="Back"
-          onPress={() => router.canGoBack() ? router.back() : router.replace("/home")}
-          style={({ pressed }) => [styles.headChip, pressed && { opacity: 0.8 }]}
-        >
-          <BackIcon size={22} color={colors.ink} />
-        </Pressable>
-        <View style={styles.avatar}>
-          <WaveMark size={26} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headTitle}>VICA</Text>
-          <Text style={styles.headSub}>Voice {voiceOn ? "on" : "off"}</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={voiceOn ? "Mute VICA's voice" : "Unmute VICA's voice"}
-          accessibilityState={{ selected: voiceOn }}
-          onPress={toggleVoice}
-          style={({ pressed }) => [
-            styles.headChip,
-            voiceOn && { backgroundColor: colors.greenSoft },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          <SpeakerIcon size={22} color={voiceOn ? colors.greenDeep : colors.faint} />
-        </Pressable>
-      </View>
-
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1 }}
-          contentContainerStyle={styles.messages}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.dayLabel}>Today</Text>
-          {messages.map((m) =>
-            m.who === "me" ? (
-              <View key={m.id} style={styles.meBubble}>
-                <Text style={styles.meText}>{m.text}</Text>
-              </View>
-            ) : (
-              <View key={m.id} style={styles.vicaBubble}>
-                <Text style={styles.vicaText}>{m.text}</Text>
-              </View>
-            )
-          )}
-          {busy ? <Text style={[type.sub, { alignSelf: "flex-start" }]}>VICA is thinking…</Text> : null}
-
-          {firstOpen ? (
-            <View style={styles.chipWrap}>
-              {SUGGESTIONS.map((s) => (
-                <Pressable
-                  key={s}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Send: ${s}`}
-                  onPress={() => send(s)}
-                  style={({ pressed }) => [styles.chip, pressed && { opacity: 0.8 }]}
-                >
-                  <Text style={styles.chipText}>{s}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </ScrollView>
-
-        {/* input bar pinned at the bottom */}
-        <View style={styles.inputBar}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            onSubmitEditing={() => send(draft)}
-            placeholder="Type a message…"
-            placeholderTextColor={colors.faint}
-            accessibilityLabel="Message to VICA"
-            returnKeyType="send"
-            style={styles.input}
-          />
-          <Pressable
-            accessibilityRole="button" accessibilityLabel="Speak instead"
-            onPress={() => router.push("/listen")}
-            style={({ pressed }) => [styles.micButton, pressed && { opacity: 0.8 }]}
-          >
-            <MicIcon size={24} color={colors.terraDeep} />
+    <SafeAreaView style={{flex:1}} edges={["top"]}>
+      <ScreenHeader title="Chat with VICA" onBack={()=>router.canGoBack()?router.back():router.replace("/home")}
+        right={<View style={{flexDirection:"row"}}>
+          <Pressable accessibilityRole="button" accessibilityLabel={replies?"Mute typed replies":"Read typed replies aloud"}
+            onPress={()=>{if(replies) stop(); setState({profile:{...profile,voiceReplies:!replies}});}} style={styles.control}>
+            <Ionicons name={replies?"volume-high":"volume-mute"} color={colors.cyan} size={23}/>
           </Pressable>
-          <Pressable
-            accessibilityRole="button" accessibilityLabel="Send message"
-            onPress={() => send(draft)}
-            style={({ pressed }) => [styles.sendButton, pressed && { opacity: 0.85 }]}
-          >
-            <SendIcon size={24} color={colors.white} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear chat" style={styles.control} onPress={()=>setClear(!clear)}>
+            <Ionicons name="trash-outline" color={colors.muted} size={21}/>
+          </Pressable>
+        </View>}/>
+      {clear && <View style={styles.confirm}>
+        <Text style={[type.body,{flex:1}]}>Clear this conversation?</Text>
+        <Pressable accessibilityRole="button" style={styles.control} onPress={()=>setClear(false)}><Text style={type.bodyBold}>Cancel</Text></Pressable>
+        <Pressable accessibilityRole="button" style={styles.control} onPress={()=>{clearThread();setClear(false);}}><Text style={[type.bodyBold,{color:colors.rose}]}>Clear</Text></Pressable>
+      </View>}
+      <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.messages} keyboardShouldPersistTaps="handled"
+          onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:false})}>
+          <Text style={[type.sub,{textAlign:"center"}]}>Speech and text share this conversation.</Text>
+          {thread.map((m,i)=>m.from==="me" ? <View key={m.id} style={styles.mine}>
+            <Text selectable style={type.body}>{m.text}</Text>
+          </View> : <View key={m.id} style={styles.reply}>
+            <View style={styles.from}><WaveMark size={20} color={colors.cyan}/><Text style={styles.accent}>VICA</Text></View>
+            <Text selectable style={type.body} accessibilityLiveRegion={replies?"none":"polite"}>{m.text}</Text>
+            <View style={styles.from}>
+              <Pressable accessibilityRole="button" accessibilityLabel={"Listen to reply "+(i+1)} style={styles.listen} onPress={()=>replay(m.text)}>
+                <Ionicons name="volume-high-outline" size={19} color={colors.cyan}/><Text style={styles.accent}>Listen</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Open in reader" style={styles.listen}
+                onPress={()=>{queueReading(m.text);router.navigate("/read");}}>
+                <Ionicons name="book-outline" size={19} color={colors.cyan}/><Text style={styles.accent}>Reader</Text>
+              </Pressable>
+            </View>
+          </View>)}
+          {busy && <Text style={type.body} accessibilityLiveRegion="polite">One moment…</Text>}
+          {!thread.some(m=>m.from==="me") && <View style={styles.options}>
+            {["Read this","Find a pharmacy","What can you do?","Let’s talk"].map(label=>
+              <Pressable key={label} accessibilityRole="button" onPress={()=>send(label)} style={styles.chip}><Text style={type.bodyBold}>{label}</Text></Pressable>)}
+          </View>}
+        </ScrollView>
+        <View style={styles.bar}>
+          <TextInput value={draft} onChangeText={editDraft} accessibilityLabel="Message to VICA" placeholder="Message VICA…"
+            onSubmitEditing={()=>send(draft)} returnKeyType="send" placeholderTextColor={colors.faint} style={styles.input}/>
+          <Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={disabled}
+            onPress={()=>send(draft)} style={[styles.send,disabled&&{backgroundColor:colors.fieldBorder}]}>
+            <Ionicons name="arrow-up" size={25} color={disabled?colors.ink:colors.bg} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-
-  header: {
-    flexDirection: "row", alignItems: "center", gap: 12,
-    paddingHorizontal: space.screen, paddingTop: 10, paddingBottom: 12,
-    borderBottomWidth: 1.5, borderBottomColor: colors.cardBorder,
-  },
-  headChip: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: colors.terraFaintBg,
-    alignItems: "center", justifyContent: "center",
-  },
-  avatar: {
-    width: 44, height: 44, borderRadius: 22, backgroundColor: colors.terra,
-    alignItems: "center", justifyContent: "center",
-  },
-  headTitle: { fontFamily: font.heading, fontSize: 22, color: colors.ink },
-  headSub: { fontFamily: font.bodyBold, fontSize: 14, color: colors.green },
-
-  messages: { paddingHorizontal: space.screen, paddingVertical: 18, gap: space.gap },
-  dayLabel: { alignSelf: "center", fontFamily: font.body, fontSize: 14, color: colors.muted },
-
-  meBubble: {
-    alignSelf: "flex-end", maxWidth: "78%", paddingVertical: 12, paddingHorizontal: 16,
-    backgroundColor: colors.terraSoft,
-    borderTopLeftRadius: 18, borderTopRightRadius: 18,
-    borderBottomLeftRadius: 18, borderBottomRightRadius: 6,
-  },
-  meText: { fontFamily: font.body, fontSize: 17, lineHeight: 24, color: colors.ink },
-  vicaBubble: {
-    alignSelf: "flex-start", maxWidth: "84%", paddingVertical: 12, paddingHorizontal: 16,
-    backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.cardBorder,
-    borderTopLeftRadius: 18, borderTopRightRadius: 18,
-    borderBottomLeftRadius: 6, borderBottomRightRadius: 18,
-  },
-  vicaText: { fontFamily: font.body, fontSize: 17, lineHeight: 24, color: colors.ink },
-
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  chip: {
-    minHeight: 44, paddingHorizontal: 16, borderRadius: 22,
-    backgroundColor: colors.terraFaintBg, borderWidth: 1.5, borderColor: colors.fieldBorder,
-    alignItems: "center", justifyContent: "center",
-  },
-  chipText: { fontFamily: font.bodyBold, fontSize: 16, color: colors.ink },
-
-  inputBar: {
-    flexDirection: "row", alignItems: "center", gap: 10,
-    paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12,
-    backgroundColor: colors.card, borderTopWidth: 1.5, borderTopColor: colors.cardBorder,
-  },
-  input: {
-    flexGrow: 1, flexShrink: 1, minWidth: 0, height: 54, paddingHorizontal: 18,
-    borderRadius: 27, backgroundColor: colors.bg,
-    borderWidth: 1.5, borderColor: colors.fieldBorder,
-    fontFamily: font.body, fontSize: 18, color: colors.ink,
-  },
-  micButton: {
-    width: 54, height: 54, borderRadius: 27, backgroundColor: colors.terraSoft,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
-  },
-  sendButton: {
-    width: 54, height: 54, borderRadius: 27, backgroundColor: colors.terra,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
-  },
+const styles=StyleSheet.create({
+  control:{alignItems:"center",justifyContent:"center",minHeight:44,minWidth:44},
+  messages:{padding:space.screen,gap:14},
+  confirm:{flexDirection:"row",alignItems:"center",paddingHorizontal:20,gap:12},
+  from:{flexDirection:"row",alignItems:"center",gap:9},
+  accent:{color:colors.cyan,fontFamily:font.bodyBold,fontSize:16},
+  reply:{alignSelf:"flex-start",backgroundColor:colors.card,borderWidth:1,borderColor:colors.cardBorder,borderRadius:20,borderBottomLeftRadius:6,maxWidth:"96%",paddingHorizontal:16,paddingTop:13,paddingBottom:5,gap:6},
+  mine:{alignSelf:"flex-end",maxWidth:"88%",backgroundColor:colors.terra,paddingHorizontal:16,paddingVertical:12,borderRadius:20,borderBottomRightRadius:6},
+  listen:{flexDirection:"row",alignItems:"center",gap:6,minHeight:44,paddingRight:9},
+  options:{gap:9,flexWrap:"wrap",flexDirection:"row"},
+  chip:{paddingHorizontal:14,paddingVertical:10,borderRadius:24,backgroundColor:colors.terraFaintBg,borderWidth:1,borderColor:colors.fieldBorder},
+  bar:{flexDirection:"row",gap:10,alignItems:"center",paddingHorizontal:16,paddingVertical:12},
+  input:{flex:1,minHeight:54,borderRadius:27,borderWidth:1,borderColor:colors.fieldBorder,paddingHorizontal:18,color:colors.ink,fontFamily:font.body,fontSize:18,backgroundColor:colors.card},
+  send:{width:52,height:52,borderRadius:26,alignItems:"center",justifyContent:"center",backgroundColor:colors.cyan},
 });

@@ -1,5 +1,4 @@
-/* Tiny persistent store: one JSON document in AsyncStorage, a change
-   feed for screens, and typed slices for everything the app remembers. */
+/* Each account and the original guest profile use separate local records. */
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export type Contact = { id: string; name: string; phone: string; relation?: string };
@@ -16,6 +15,15 @@ export type Profile = {
   homeAddress?: string;
   firstTool?: string;
   fallDetectionEnabled?: boolean;
+  voiceReplies?: boolean;
+  listenOnLaunch?: boolean;
+  allowLockScreen?: boolean;
+  offlineChatEnabled?: boolean;
+  careProfile?: "mobility" | "vision" | "cognitive" | "health";
+  companionSetup?: string;
+  faceMode?: "face" | "text" | "hands" | "both";
+  companionVoice?: boolean;
+  companionBuzz?: boolean;
 };
 
 export type AppState = {
@@ -45,30 +53,68 @@ export const defaultState: AppState = {
 // Hermes versions without structuredClone must also boot offline.
 const freshState = (): AppState => JSON.parse(JSON.stringify(defaultState));
 let state = freshState();
+let activeKey = KEY;
+let generation = 0;
+let loading: Promise<AppState> | undefined;
 let loaded = false;
+const writes = new Map<string, Promise<void>>();
 const listeners = new Set<(s: AppState) => void>();
 
-export async function loadState(): Promise<AppState> {
-  if (loaded) return state;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    if (raw) {
-      const saved = JSON.parse(raw);
-      state = { ...freshState(), ...saved, profile: { ...defaultState.profile, ...saved.profile } };
+// Capture before asking for permissions, awaiting an alarm or starting a
+// device operation. Signing out and back in also invalidates the old work.
+export function captureProfile() {
+  const start = generation;
+  return () => start === generation && !loading;
+}
+
+export function loadState(account?: { id: string; name: string } | null): Promise<AppState> {
+  const key = account?.id ? KEY + ".account." + encodeURIComponent(account.id) : KEY;
+  if (activeKey === key) {
+    if (loading) return loading;
+    if (loaded) return Promise.resolve(state);
+  }
+  const revision = ++generation;
+  activeKey = key;
+  loaded = false;
+  state = freshState();
+  state.profile.name = account?.name || "";
+
+  loading = (async () => {
+    await writes.get(key);
+    try {
+      const raw = await AsyncStorage.getItem(key);
+      if (revision !== generation) return state;
+      if (raw) {
+        const saved = JSON.parse(raw);
+        state = { ...state, ...saved, profile: { ...state.profile, ...saved.profile } };
+      }
+    } catch {
+      // This profile can still start locally when storage is unavailable.
     }
-  } catch {}
-  loaded = true;
-  listeners.forEach((listener) => listener(state));
-  return state;
+    if (revision !== generation) return state;
+    loaded = true;
+    loading = undefined;
+    listeners.forEach(listener => listener(state));
+    return state;
+  })();
+  listeners.forEach(listener => listener(state));
+  return loading;
 }
 
 export function getState(): AppState { return state; }
 
 export function setState(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
+  if (loading) return;
+  const key = activeKey;
   const p = typeof patch === "function" ? patch(state) : patch;
   state = { ...state, ...p };
-  listeners.forEach((l) => l(state));
-  AsyncStorage.setItem(KEY, JSON.stringify(state)).catch(() => {});
+  const json = JSON.stringify(state);
+  // Keep rapid edits in order and finish writes before this profile reloads.
+  const saved = (writes.get(key) ?? Promise.resolve())
+    .then(() => AsyncStorage.setItem(key, json)).catch(() => {});
+  writes.set(key, saved);
+  void saved.then(() => { if (writes.get(key) === saved) writes.delete(key); });
+  listeners.forEach(listener => listener(state));
 }
 
 export function subscribe(fn: (s: AppState) => void): () => void {

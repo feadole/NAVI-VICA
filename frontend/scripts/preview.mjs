@@ -18,13 +18,13 @@ const icons = [192, 512].map(size => {
 copyFileSync("scripts/vercel.preview.json", join(root, "vercel.json"));
 writeFileSync(join(web, "manifest.webmanifest"), JSON.stringify({
   name: "NAVI-VICA", short_name: "NAVI-VICA", start_url: "/home", scope: "/",
-  display: "standalone", background_color: "#F6F7FC", theme_color: "#F6F7FC", icons,
+  display: "standalone", background_color: "#0B1120", theme_color: "#0B1120", icons,
 }));
 
 const html = readFileSync(join(web, "index.html"), "utf8").replace("</head>", `
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/install-192.png" />
-    <meta name="theme-color" content="#F6F7FC" />
+    <meta name="theme-color" content="#0B1120" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/offline.js").catch(() => {});</script>

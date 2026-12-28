@@ -49,7 +49,9 @@ YOLOv9 weights (`yolov9c.pt`) download automatically on first scene analysis.
 
 ## Mobile app (`frontend/`)
 
-The [Expo mobile app](frontend/README.md) offers voice and text commands, walking route previews with spoken steps, a camera magnifier, local medicine reminders, manual health entries and SOS contacts. A server is optional for photo descriptions and fallback chat.
+The [Expo mobile app](frontend/README.md) lets you continue a conversation by voice or text, read printed pages aloud, follow spoken walking directions, confirm a medicine reminder and find a trusted contact by name or relationship. The six NAVI-BI communication setups are available as an in-app preview of the companion concept. No aircraft is required.
+
+Guest access works without credentials. [Google and email login](frontend/docs/sign-in.md) require a configured Supabase project. On-device chat is optional. Scene analysis needs a trusted backend. The browser preview and native builds have different microphone, camera and notification capabilities.
 
 ```sh
 cd frontend

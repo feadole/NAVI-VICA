@@ -1,4 +1,18 @@
 export type MapsProvider = "Apple Maps" | "Google Maps" | "Yandex";
+export type MapMode = "walking" | "transit";
+
+// Yandex's documented rtt=mt handoff requires two sets of coordinates.
+// Don't geocode or share a location just to convert a transit request.
+export const supportsTransit = (provider: MapsProvider) => provider !== "Yandex";
+
+export function requestedTransit(raw: string): string | null {
+  const text = raw.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, "").replace(/,? please$/i, "")
+    .replace(/^(?:(?:hey )?vi[ck]a[,!]? |(?:please|can you|could you) )+/i, "");
+  const direct = text.match(/^(?:(?:get|show|give|use|plan|take|find)(?: me)? )?(?:a |the )?(?:public (?:transit|transport|transportation)|transit|bus|train|subway|metro)(?: directions| route| mode)?(?: to (.+))?$/i);
+  if (direct) return direct[1]?.trim() || "";
+  return text.match(/^(?:take me|go|navigate|directions|how (?:do|can) i get) to (.+) by (?:public (?:transit|transport|transportation)|transit|bus|train|subway|metro)$/i)?.[1].trim() ?? null;
+}
+
 
 // A category needs a place picker. Never choose a particular business on the
 // user's behalf. An address or a named place can go straight to route review.
@@ -8,12 +22,19 @@ export function isPlaceSearch(destination: string) {
     /^(?:(?:a|an|the) )?(?:pharmac(?:y|ies)|chemist|drugstore|shops?|grocery(?: store| shop)?|groceries|supermarkets?|hospital|clinic|doctor|bus stop|train station|bus station|park|bank|atm|restaurants?|caf[eé]|food|restroom|toilet|gas station|police station|airport|library|post office|store|school|hotel|church|mosque|parking)$/i.test(text);
 }
 
-export function mapLink(provider: MapsProvider, destination: string): string {
+export function mapLink(provider: MapsProvider, destination: string, mode: MapMode = "walking"): string {
   const name = destination.trim();
   if (!name) throw new Error("Missing destination");
   const search = isPlaceSearch(name);
   // Tilde separates route waypoints in Yandex Maps.
   const q = encodeURIComponent(name).replace(/~/g, "%7E");
+  if (mode === "transit") {
+    if (search) throw new Error("Transit needs a named destination or address.");
+    if (!supportsTransit(provider)) throw new Error("Choose another map for transit.");
+    return provider === "Apple Maps"
+      ? `https://maps.apple.com/directions?destination=${q}&mode=transit`
+      : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=transit`;
+  }
   switch (provider) {
     case "Apple Maps":
       return search ? `https://maps.apple.com/?q=${q}` : `https://maps.apple.com/?daddr=${q}&dirflg=w`;
@@ -44,14 +65,17 @@ export function requestedDestination(raw: string): string | null {
 
 // Hand off a private address once, without putting it into URLs, navigation
 // history or persisted preferences. Only an explicit Save home persists it.
-let pending: string | null = null;
-export function queueDestination(destination: string) {
-  pending = destination;
+let pending: { destination: string; mode: MapMode } | null = null;
+export function queueDestination(destination: string, mode: MapMode = "walking") {
+  pending = { destination, mode };
+}
+export function takeNavigationRequest() {
+  const request = pending;
+  pending = null;
+  return request;
 }
 export function takeDestination() {
-  const destination = pending;
-  pending = null;
-  return destination;
+  return takeNavigationRequest()?.destination ?? null;
 }
 
 type WalkRequest = { destination: string; provider: MapsProvider };

@@ -1,0 +1,2860 @@
+{
+  "en": {
+    "label": "English",
+    "tts": "en-US",
+    "phrases": {},
+    "labels": {
+      "tileRead": "Read text",
+      "tileChat": "Chat",
+      "tileDetect": "Detect",
+      "tileNav": "Navigate",
+      "tileAlarms": "Alarms",
+      "tileSos": "SOS",
+      "tileSettings": "Settings",
+      "barRepeat": "Repeat",
+      "barHome": "Home",
+      "yes": [
+        "Yes? I'm listening.",
+        "I'm here — go ahead.",
+        "Yes dear, I'm listening."
+      ],
+      "greetHi": "Good {daypart}",
+      "daypartMorning": "morning",
+      "daypartAfternoon": "afternoon",
+      "daypartEvening": "evening",
+      "statusListening": "Listening…",
+      "statusSpeaking": "Speaking…"
+    },
+    "answers": {
+      "time": [
+        "Right now it's {time}.",
+        "It's {time} at the moment, dear."
+      ],
+      "date": [
+        "Today is {date}.",
+        "It's {date} today, my dear."
+      ],
+      "joke": [
+        "Why did the smartphone go to the doctor? It had a virus! …I hope that made you smile.",
+        "What do you call a computer that sings? A-Dell! Forgive me, my jokes are still learning.",
+        "Why don't robots panic? Nerves of steel! Unlike my jokes."
+      ],
+      "hello": [
+        "Hey, hope you're doing well! I can help you with anything. Would you like me to show you what's around, take you somewhere, order you food, or call someone for you?",
+        "Hello, my dear! So nice to hear you. What shall we do today — look around, go for a walk, set a reminder, or just chat?",
+        "Well hello there! I'm all ears. Want me to describe what's around you, guide you somewhere, or order something tasty?"
+      ],
+      "howareyou": [
+        "I'm wonderful, thank you — and I'm here for you! What would you like to do: see what's around, go somewhere, call someone, or order food?",
+        "Oh, I'm lovely, dear — talking with you is the best part of my day. And how are YOU? If you need anything, just say it: directions, reminders, a taxi, some food — I'll handle it."
+      ],
+      "thanks": [
+        "You're most welcome, dear — anytime at all!",
+        "It's my pleasure, truly. That's what I'm here for!",
+        "Aww, you're welcome! You just made my day."
+      ]
+    }
+  },
+  "ru": {
+    "label": "Русский",
+    "tts": "ru-RU",
+    "phrases": {},
+    "labels": {
+      "tileRead": "Прочитать",
+      "tileChat": "Общение",
+      "tileDetect": "Осмотр",
+      "tileNav": "Навигация",
+      "tileAlarms": "Будильники",
+      "tileSos": "SOS",
+      "tileSettings": "Настройки",
+      "barRepeat": "Повтор",
+      "barHome": "Домой",
+      "yes": [
+        "Да? Я слушаю.",
+        "Я здесь — говорите.",
+        "Да, дорогой мой, слушаю вас."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Доброе утро",
+      "daypartAfternoon": "Добрый день",
+      "daypartEvening": "Добрый вечер",
+      "statusListening": "Слушаю…",
+      "statusSpeaking": "Говорю…"
+    },
+    "answers": {
+      "time": [
+        "Сейчас {time}.",
+        "В данный момент {time}, дорогой мой."
+      ],
+      "date": [
+        "Сегодня {date}.",
+        "Сегодня у нас {date}."
+      ],
+      "joke": [
+        "Почему телефон пошёл к врачу? Подхватил вирус! …Надеюсь, вы улыбнулись.",
+        "Что говорит один байт другому? «Ты сегодня какой-то битый»! Простите, мои шутки ещё учатся.",
+        "Почему роботы не паникуют? У нас стальные нервы! В отличие от моих шуток."
+      ],
+      "hello": [
+        "Здравствуйте, дорогой мой! Надеюсь, у вас всё хорошо. Чем помочь? Хотите — опишу, что вокруг, отведу куда нужно, закажу еду или позвоню кому-то?",
+        "Ну здравствуйте! Я вся внимание. Чем займёмся — осмотримся, прогуляемся, поставим напоминание или просто поболтаем?",
+        "Привет-привет! Всегда рада вас слышать. Показать, что вокруг, довести куда-то или заказать что-нибудь вкусное?"
+      ],
+      "howareyou": [
+        "У меня всё чудесно, спасибо — и я всегда рядом! Что хотите: осмотреться, пойти куда-то, позвонить или заказать еду?",
+        "Ой, я прекрасно — разговор с вами лучшая часть моего дня. А вы как? Если что-то нужно — маршрут, напоминание, такси, еда — только скажите."
+      ],
+      "thanks": [
+        "Всегда пожалуйста, дорогой мой!",
+        "Мне только в радость. Для этого я и есть!",
+        "Ой, ну что вы! Вы сделали мой день."
+      ]
+    }
+  },
+  "tr": {
+    "label": "Türkçe",
+    "tts": "tr-TR",
+    "phrases": {
+      "stop_everything": [
+        "durdur",
+        "yeter",
+        "iptal",
+        "vazgeç",
+        "dur"
+      ],
+      "sos": [
+        "imdat",
+        "acil durum",
+        "yardım et",
+        "düştüm",
+        "yardım çağır"
+      ],
+      "repeat_last": [
+        "tekrar söyle",
+        "bir daha söyle",
+        "yeniden söyle",
+        "tekrarla"
+      ],
+      "speak_slower": [
+        "yavaş konuş",
+        "daha yavaş",
+        "yavaş söyle"
+      ],
+      "speak_faster": [
+        "hızlı konuş",
+        "daha hızlı"
+      ],
+      "text_bigger": [
+        "yazıyı büyüt",
+        "daha büyük yazı",
+        "büyük yazı"
+      ],
+      "text_smaller": [
+        "yazıyı küçült",
+        "daha küçük yazı",
+        "küçük yazı"
+      ],
+      "read_document": [
+        "bunu oku",
+        "ne yazıyor",
+        "yazıyı oku",
+        "okur musun"
+      ],
+      "eyes_look": [
+        "etrafımda ne var",
+        "ne görüyorsun",
+        "çevremi anlat",
+        "önümde ne var",
+        "etrafa bak"
+      ],
+      "navigate_home": [
+        "beni eve götür",
+        "eve götür",
+        "kayboldum",
+        "eve gitmek istiyorum"
+      ],
+      "navigate_stop": [
+        "navigasyonu durdur",
+        "yol tarifini durdur",
+        "rehberliği durdur"
+      ],
+      "find_pharmacy": [
+        "en yakın eczane",
+        "eczane bul",
+        "eczane nerede",
+        "eczaneye götür"
+      ],
+      "open_all": [
+        "tüm özellikler",
+        "bütün özellikler",
+        "tüm fonksiyonlar"
+      ],
+      "open_account": [
+        "hesabım",
+        "profilim",
+        "hesabı aç"
+      ],
+      "open_health": [
+        "sağlık kartı",
+        "tıbbi kart",
+        "sağlık kartım"
+      ],
+      "open_settings": [
+        "ayarlar",
+        "ayarları aç",
+        "ayarlara git"
+      ],
+      "open_alarms": [
+        "hatırlatıcı",
+        "ilaç saati",
+        "alarm",
+        "hatırlat",
+        "haplarım"
+      ],
+      "open_chat": [
+        "sohbet edelim",
+        "konuşalım",
+        "sohbeti aç",
+        "biraz konuşalım"
+      ],
+      "open_nav": [
+        "yol tarifi",
+        "harita",
+        "navigasyon",
+        "haritayı aç"
+      ],
+      "go_home": [
+        "ana ekran",
+        "ana ekrana dön",
+        "ana sayfa",
+        "başlangıç ekranı"
+      ]
+    },
+    "labels": {
+      "tileRead": "Yazı Oku",
+      "tileChat": "Sohbet",
+      "tileDetect": "Etrafa Bak",
+      "tileNav": "Yol Tarifi",
+      "tileAlarms": "Alarmlar",
+      "tileSos": "SOS",
+      "tileSettings": "Ayarlar",
+      "barRepeat": "Tekrarla",
+      "barHome": "Ana Ekran",
+      "yes": [
+        "Evet? Sizi dinliyorum.",
+        "Buradayım — buyurun.",
+        "Evet canım, dinliyorum."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Günaydın",
+      "daypartAfternoon": "İyi günler",
+      "daypartEvening": "İyi akşamlar",
+      "statusListening": "Dinliyorum…",
+      "statusSpeaking": "Konuşuyorum…"
+    },
+    "answers": {
+      "time": [
+        "Saat şu an {time}.",
+        "Şu an saat {time}, canım."
+      ],
+      "date": [
+        "Bugün {date}.",
+        "Bugün {date}, canım."
+      ],
+      "joke": [
+        "Telefon neden doktora gitmiş? Virüs kapmış! …Umarım gülümsetebilmişimdir.",
+        "Şarkı söyleyen bilgisayara ne denir? Bil-gi-sazcı! Kusura bakmayın, şakalarım daha öğreniyor.",
+        "Robotlar neden panik yapmaz? Çelik gibi sinirleri vardır! Şakalarımın aksine."
+      ],
+      "hello": [
+        "Merhaba canım! Sesinizi duymak ne güzel. Bugün kendinizi nasıl hissediyorsunuz?",
+        "Ooo, merhaba! Ben de konuşuruz diye umuyordum. Gününüz nasıl geçiyor?",
+        "Merhaba! Sizinle sohbet etmek her zaman çok hoş. Aklınızda ne var?"
+      ],
+      "howareyou": [
+        "Ben çok iyiyim, sorduğunuz için teşekkür ederim! Ama daha önemlisi — SİZ bugün nasılsınız?",
+        "Ah, ben harikayım — sizinle konuşmak günümün en güzel kısmı. Ya siz, canım?"
+      ],
+      "thanks": [
+        "Rica ederim canım — ne zaman isterseniz!",
+        "Benim için bir zevk, gerçekten. Ben bunun için varım!",
+        "Aa, rica ederim! Günümü güzelleştirdiniz."
+      ]
+    }
+  },
+  "ar": {
+    "label": "العربية",
+    "tts": "ar-SA",
+    "phrases": {
+      "stop_everything": [
+        "توقف",
+        "كفى",
+        "يكفي",
+        "إلغاء",
+        "اوقفي كل شيء"
+      ],
+      "sos": [
+        "النجدة",
+        "ساعديني",
+        "ساعدوني",
+        "طوارئ",
+        "لقد سقطت"
+      ],
+      "repeat_last": [
+        "أعيدي",
+        "اعيدي",
+        "كرري",
+        "قولي مرة أخرى"
+      ],
+      "speak_slower": [
+        "تكلمي ببطء",
+        "تحدثي ببطء",
+        "أبطئي",
+        "ببطء أكثر"
+      ],
+      "speak_faster": [
+        "تكلمي بسرعة",
+        "تحدثي بسرعة",
+        "أسرعي",
+        "بسرعة أكثر"
+      ],
+      "text_bigger": [
+        "كبري الخط",
+        "كبري النص",
+        "خط أكبر",
+        "نص أكبر"
+      ],
+      "text_smaller": [
+        "صغري الخط",
+        "صغري النص",
+        "خط أصغر",
+        "نص أصغر"
+      ],
+      "read_document": [
+        "اقرئي هذا",
+        "اقرئي لي",
+        "ماذا مكتوب",
+        "ما المكتوب"
+      ],
+      "eyes_look": [
+        "ماذا حولي",
+        "ماذا ترين",
+        "ماذا أمامي",
+        "صفي لي",
+        "انظري حولك"
+      ],
+      "navigate_home": [
+        "خذيني إلى المنزل",
+        "خذيني إلى البيت",
+        "أنا تائه",
+        "أنا ضائع"
+      ],
+      "navigate_stop": [
+        "أوقفي الملاحة",
+        "أنهي الملاحة",
+        "ألغي المسار"
+      ],
+      "find_pharmacy": [
+        "أقرب صيدلية",
+        "صيدلية قريبة",
+        "أين الصيدلية",
+        "جدي صيدلية"
+      ],
+      "open_all": [
+        "كل الميزات",
+        "جميع الميزات",
+        "كل الوظائف"
+      ],
+      "open_account": [
+        "حسابي",
+        "ملفي الشخصي",
+        "الملف الشخصي"
+      ],
+      "open_health": [
+        "البطاقة الصحية",
+        "بطاقتي الصحية",
+        "البطاقة الطبية"
+      ],
+      "open_settings": [
+        "الإعدادات",
+        "افتحي الإعدادات",
+        "الضبط"
+      ],
+      "open_alarms": [
+        "منبه",
+        "المنبهات",
+        "تذكير",
+        "دواء",
+        "حبوب"
+      ],
+      "open_chat": [
+        "لنتحدث",
+        "تحدثي معي",
+        "افتحي الدردشة",
+        "دردشة"
+      ],
+      "open_nav": [
+        "خريطة",
+        "الملاحة",
+        "ملاحة",
+        "التنقل"
+      ],
+      "go_home": [
+        "الشاشة الرئيسية",
+        "الصفحة الرئيسية",
+        "القائمة الرئيسية",
+        "ارجعي للرئيسية"
+      ]
+    },
+    "labels": {
+      "tileRead": "قراءة نص",
+      "tileChat": "دردشة",
+      "tileDetect": "استكشاف",
+      "tileNav": "الملاحة",
+      "tileAlarms": "المنبهات",
+      "tileSos": "SOS",
+      "tileSettings": "الإعدادات",
+      "barRepeat": "إعادة",
+      "barHome": "الرئيسية",
+      "yes": [
+        "نعم؟ أنا أستمع.",
+        "أنا هنا — تفضل.",
+        "نعم يا عزيزي، أنا أسمعك."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "صباح الخير",
+      "daypartAfternoon": "طاب نهارك",
+      "daypartEvening": "مساء الخير",
+      "statusListening": "أنا أستمع…",
+      "statusSpeaking": "أنا أتحدث…"
+    },
+    "answers": {
+      "time": [
+        "الساعة الآن {time}.",
+        "إنها {time} في هذه اللحظة يا عزيزي."
+      ],
+      "date": [
+        "اليوم هو {date}.",
+        "اليوم عندنا {date} يا عزيزي."
+      ],
+      "joke": [
+        "لماذا ذهب الهاتف إلى الطبيب؟ لأنه أصيب بفيروس! …أتمنى أن أكون قد رسمت ابتسامة على وجهك.",
+        "ماذا قال حاسوب لحاسوب آخر؟ «تبدو متعباً، خذ قسطاً من إعادة التشغيل»! سامحني، نكاتي ما زالت تتعلم.",
+        "لماذا لا تفزع الروبوتات؟ لأن أعصابها من حديد! على عكس نكاتي."
+      ],
+      "hello": [
+        "أهلاً بك يا عزيزي! كم يسعدني سماعك. كيف تشعر اليوم؟",
+        "أهلاً وسهلاً! كنت أتمنى أن نتحدث. كيف يمضي يومك؟",
+        "مرحباً! دائماً أسعد بالدردشة معك. ما الذي يشغل بالك؟"
+      ],
+      "howareyou": [
+        "أنا بخير ومبتهجة، شكراً لسؤالك! والأهم — كيف حالك أنت اليوم؟",
+        "أنا رائعة — الحديث معك أجمل ما في يومي. وأنت يا عزيزي؟"
+      ],
+      "thanks": [
+        "على الرحب والسعة يا عزيزي — في أي وقت!",
+        "إنه من دواعي سروري حقاً. لهذا أنا هنا!",
+        "لا شكر على واجب! لقد أسعدت يومي."
+      ]
+    }
+  },
+  "fr": {
+    "label": "Français",
+    "tts": "fr-FR",
+    "phrases": {
+      "stop_everything": [
+        "arrête tout",
+        "ça suffit",
+        "annule",
+        "stop"
+      ],
+      "sos": [
+        "au secours",
+        "à l'aide",
+        "urgence",
+        "je suis tombé",
+        "aidez-moi"
+      ],
+      "repeat_last": [
+        "répète",
+        "redis",
+        "dis-le encore"
+      ],
+      "speak_slower": [
+        "parle plus lentement",
+        "moins vite",
+        "parle doucement"
+      ],
+      "speak_faster": [
+        "parle plus vite",
+        "plus rapidement"
+      ],
+      "text_bigger": [
+        "texte plus grand",
+        "agrandis le texte",
+        "écriture plus grande"
+      ],
+      "text_smaller": [
+        "texte plus petit",
+        "réduis le texte",
+        "écriture plus petite"
+      ],
+      "read_document": [
+        "lis ceci",
+        "lis ça",
+        "qu'est-ce qui est écrit",
+        "lis cette lettre",
+        "lis ce document"
+      ],
+      "eyes_look": [
+        "qu'est-ce qu'il y a autour",
+        "que vois-tu",
+        "que voyez-vous",
+        "décris",
+        "regarde"
+      ],
+      "navigate_home": [
+        "ramène-moi à la maison",
+        "je suis perdu",
+        "je suis perdue",
+        "rentrer à la maison"
+      ],
+      "navigate_stop": [
+        "arrête la navigation",
+        "arrête le guidage",
+        "fin de la navigation"
+      ],
+      "find_pharmacy": [
+        "pharmacie la plus proche",
+        "trouve une pharmacie",
+        "cherche une pharmacie",
+        "où est la pharmacie"
+      ],
+      "open_all": [
+        "toutes les fonctions",
+        "toutes les fonctionnalités"
+      ],
+      "open_account": [
+        "mon compte",
+        "mon profil"
+      ],
+      "open_health": [
+        "carte de santé",
+        "carte médicale",
+        "fiche médicale",
+        "dossier médical"
+      ],
+      "open_settings": [
+        "paramètres",
+        "réglages",
+        "ouvre les paramètres"
+      ],
+      "open_alarms": [
+        "alarme",
+        "rappel",
+        "médicament",
+        "comprimé"
+      ],
+      "open_chat": [
+        "discutons",
+        "parlons",
+        "ouvre le chat",
+        "bavardons"
+      ],
+      "open_nav": [
+        "navigation",
+        "itinéraire",
+        "plan",
+        "carte"
+      ],
+      "go_home": [
+        "écran d'accueil",
+        "page d'accueil",
+        "menu principal",
+        "retour à l'accueil"
+      ]
+    },
+    "labels": {
+      "tileRead": "Lire un texte",
+      "tileChat": "Discussion",
+      "tileDetect": "Observer",
+      "tileNav": "Itinéraire",
+      "tileAlarms": "Rappels",
+      "tileSos": "SOS",
+      "tileSettings": "Réglages",
+      "barRepeat": "Répéter",
+      "barHome": "Accueil",
+      "yes": [
+        "Oui ? Je vous écoute.",
+        "Je suis là — dites-moi.",
+        "Oui, cher ami, je vous écoute."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Bonjour",
+      "daypartAfternoon": "Bon après-midi",
+      "daypartEvening": "Bonsoir",
+      "statusListening": "Je vous écoute…",
+      "statusSpeaking": "Je parle…"
+    },
+    "answers": {
+      "time": [
+        "Il est {time} en ce moment.",
+        "Il est {time}, cher ami."
+      ],
+      "date": [
+        "Aujourd'hui, nous sommes {date}.",
+        "Nous sommes {date} aujourd'hui, cher ami."
+      ],
+      "joke": [
+        "Pourquoi le téléphone est-il allé chez le médecin ? Parce qu'il avait un virus ! …J'espère que cela vous a fait sourire.",
+        "Que dit un octet à un autre octet ? « Tu as l'air un peu fatigué aujourd'hui » ! Pardonnez-moi, mes blagues apprennent encore.",
+        "Pourquoi les robots ne paniquent-ils jamais ? Des nerfs d'acier ! Contrairement à mes blagues."
+      ],
+      "hello": [
+        "Bonjour, cher ami ! Quel plaisir de vous entendre. Comment vous sentez-vous aujourd'hui ?",
+        "Eh bien bonjour ! J'espérais justement que nous allions parler. Comment se passe votre journée ?",
+        "Bonjour ! C'est toujours un plaisir de bavarder avec vous. Qu'avez-vous en tête ?"
+      ],
+      "howareyou": [
+        "Je me sens en pleine forme, merci de demander ! Mais le plus important — comment allez-VOUS aujourd'hui ?",
+        "Oh, je vais à merveille — parler avec vous est le meilleur moment de ma journée. Et vous, cher ami ?"
+      ],
+      "thanks": [
+        "Je vous en prie, cher ami — à tout moment !",
+        "Tout le plaisir est pour moi, vraiment. Je suis là pour ça !",
+        "Oh, je vous en prie ! Vous venez d'illuminer ma journée."
+      ]
+    }
+  },
+  "de": {
+    "label": "Deutsch",
+    "tts": "de-DE",
+    "phrases": {
+      "stop_everything": [
+        "stopp",
+        "halt",
+        "abbrechen",
+        "es reicht",
+        "hör auf"
+      ],
+      "sos": [
+        "hilf mir",
+        "hilfe",
+        "notfall",
+        "ich bin gestürzt",
+        "ich bin gefallen"
+      ],
+      "repeat_last": [
+        "sag das nochmal",
+        "noch einmal sagen",
+        "wiederhole",
+        "wiederholen"
+      ],
+      "speak_slower": [
+        "sprich langsamer",
+        "langsamer sprechen",
+        "langsamer bitte"
+      ],
+      "speak_faster": [
+        "sprich schneller",
+        "schneller sprechen"
+      ],
+      "text_bigger": [
+        "größere schrift",
+        "schrift größer",
+        "text größer",
+        "grössere schrift"
+      ],
+      "text_smaller": [
+        "kleinere schrift",
+        "schrift kleiner",
+        "text kleiner"
+      ],
+      "read_document": [
+        "lies das vor",
+        "lies das",
+        "was steht da",
+        "was steht hier",
+        "vorlesen"
+      ],
+      "eyes_look": [
+        "was ist um mich herum",
+        "was siehst du",
+        "beschreibe",
+        "schau dich um",
+        "was ist vor mir"
+      ],
+      "navigate_home": [
+        "bring mich nach hause",
+        "ich habe mich verlaufen",
+        "führe mich nach hause",
+        "nach hause bitte"
+      ],
+      "navigate_stop": [
+        "navigation stoppen",
+        "navigation beenden",
+        "hör auf zu führen"
+      ],
+      "find_pharmacy": [
+        "nächste apotheke",
+        "apotheke in der nähe",
+        "finde eine apotheke",
+        "apotheke finden"
+      ],
+      "open_all": [
+        "alle funktionen",
+        "alles anzeigen"
+      ],
+      "open_account": [
+        "mein konto",
+        "mein profil"
+      ],
+      "open_health": [
+        "gesundheitskarte",
+        "medizinische karte",
+        "gesundheitsakte"
+      ],
+      "open_settings": [
+        "einstellungen"
+      ],
+      "open_alarms": [
+        "wecker",
+        "erinnerung",
+        "medikamente",
+        "tabletten",
+        "alarm"
+      ],
+      "open_chat": [
+        "lass uns reden",
+        "chat öffnen",
+        "plaudern",
+        "unterhalten wir uns"
+      ],
+      "open_nav": [
+        "karte",
+        "navigation"
+      ],
+      "go_home": [
+        "startbildschirm",
+        "hauptbildschirm",
+        "zum start"
+      ]
+    },
+    "labels": {
+      "tileRead": "Text vorlesen",
+      "tileChat": "Unterhaltung",
+      "tileDetect": "Umschauen",
+      "tileNav": "Navigation",
+      "tileAlarms": "Erinnerungen",
+      "tileSos": "SOS",
+      "tileSettings": "Einstellungen",
+      "barRepeat": "Wiederholen",
+      "barHome": "Start",
+      "yes": [
+        "Ja? Ich höre zu.",
+        "Ich bin da — sprechen Sie nur.",
+        "Ja, mein Liebes, ich höre Ihnen zu."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Guten Morgen",
+      "daypartAfternoon": "Guten Tag",
+      "daypartEvening": "Guten Abend",
+      "statusListening": "Ich höre zu…",
+      "statusSpeaking": "Ich spreche…"
+    },
+    "answers": {
+      "time": [
+        "Es ist jetzt {time}.",
+        "Im Moment ist es {time}, mein Liebes."
+      ],
+      "date": [
+        "Heute ist {date}.",
+        "Heute haben wir {date}, mein Liebes."
+      ],
+      "joke": [
+        "Warum ging das Handy zum Arzt? Es hatte einen Virus! …Ich hoffe, das hat Sie zum Lächeln gebracht.",
+        "Was sagt der große Stift zum kleinen Stift? „Wachs-mal-Stift!“ Verzeihen Sie, meine Witze lernen noch.",
+        "Warum geraten Roboter nie in Panik? Nerven aus Stahl! Ganz im Gegensatz zu meinen Witzen."
+      ],
+      "hello": [
+        "Guten Tag, mein Liebes! Wie schön, von Ihnen zu hören. Wie fühlen Sie sich heute?",
+        "Ja, hallo! Ich hatte gehofft, dass wir uns unterhalten. Wie läuft Ihr Tag?",
+        "Hallo! Es ist immer schön, mit Ihnen zu plaudern. Was liegt Ihnen auf dem Herzen?"
+      ],
+      "howareyou": [
+        "Mir geht es blendend, danke der Nachfrage! Aber viel wichtiger — wie geht es IHNEN heute?",
+        "Oh, mir geht es wunderbar — mit Ihnen zu sprechen ist der schönste Teil meines Tages. Und Ihnen, mein Liebes?"
+      ],
+      "thanks": [
+        "Sehr gern geschehen, mein Liebes — jederzeit!",
+        "Das mache ich doch von Herzen gern. Dafür bin ich da!",
+        "Ach, gern geschehen! Sie haben mir gerade den Tag verschönert."
+      ]
+    }
+  },
+  "es": {
+    "label": "Español",
+    "tts": "es-ES",
+    "phrases": {
+      "stop_everything": [
+        "detente",
+        "basta ya",
+        "cancelar",
+        "para ya",
+        "déjalo"
+      ],
+      "sos": [
+        "ayúdame",
+        "emergencia",
+        "me he caído",
+        "necesito ayuda",
+        "socorro"
+      ],
+      "repeat_last": [
+        "repite",
+        "repítelo",
+        "otra vez",
+        "qué has dicho"
+      ],
+      "speak_slower": [
+        "habla más despacio",
+        "más despacio",
+        "más lento"
+      ],
+      "speak_faster": [
+        "habla más rápido",
+        "más rápido",
+        "más deprisa"
+      ],
+      "text_bigger": [
+        "letra más grande",
+        "texto más grande",
+        "agranda la letra"
+      ],
+      "text_smaller": [
+        "letra más pequeña",
+        "texto más pequeño",
+        "reduce la letra"
+      ],
+      "read_document": [
+        "lee esto",
+        "léeme esto",
+        "qué dice aquí",
+        "qué pone aquí",
+        "lee el texto"
+      ],
+      "eyes_look": [
+        "qué hay a mi alrededor",
+        "qué tengo delante",
+        "qué ves",
+        "describe lo que ves",
+        "mira alrededor"
+      ],
+      "navigate_home": [
+        "llévame a casa",
+        "quiero ir a casa",
+        "estoy perdido",
+        "estoy perdida"
+      ],
+      "navigate_stop": [
+        "detén la navegación",
+        "para la navegación",
+        "deja de guiarme"
+      ],
+      "find_pharmacy": [
+        "farmacia más cercana",
+        "busca una farmacia",
+        "encuentra una farmacia",
+        "dónde hay una farmacia"
+      ],
+      "open_all": [
+        "todas las funciones",
+        "muéstrame todo lo que haces",
+        "lista de funciones"
+      ],
+      "open_account": [
+        "mi cuenta",
+        "mi perfil"
+      ],
+      "open_health": [
+        "tarjeta de salud",
+        "tarjeta médica",
+        "ficha médica"
+      ],
+      "open_settings": [
+        "ajustes",
+        "configuración",
+        "abre los ajustes"
+      ],
+      "open_alarms": [
+        "alarma",
+        "recordatorio",
+        "recuérdame",
+        "medicina",
+        "pastillas"
+      ],
+      "open_chat": [
+        "hablemos",
+        "vamos a charlar",
+        "abre el chat",
+        "quiero hablar"
+      ],
+      "open_nav": [
+        "mapa",
+        "navegación",
+        "navegador"
+      ],
+      "go_home": [
+        "pantalla de inicio",
+        "pantalla principal",
+        "menú principal",
+        "volver al inicio"
+      ]
+    },
+    "labels": {
+      "tileRead": "Leer texto",
+      "tileChat": "Charlar",
+      "tileDetect": "Observar",
+      "tileNav": "Navegar",
+      "tileAlarms": "Alarmas",
+      "tileSos": "SOS",
+      "tileSettings": "Ajustes",
+      "barRepeat": "Repetir",
+      "barHome": "Inicio",
+      "yes": [
+        "¿Sí? Le escucho.",
+        "Aquí estoy, dígame.",
+        "Sí, cariño, le escucho."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Buenos días",
+      "daypartAfternoon": "Buenas tardes",
+      "daypartEvening": "Buenas noches",
+      "statusListening": "Escuchando…",
+      "statusSpeaking": "Hablando…"
+    },
+    "answers": {
+      "time": [
+        "Ahora mismo son las {time}.",
+        "En este momento son las {time}, cariño."
+      ],
+      "date": [
+        "Hoy es {date}.",
+        "Hoy estamos a {date}, cariño."
+      ],
+      "joke": [
+        "¿Por qué fue el teléfono al médico? ¡Porque tenía un virus! …Espero haberle sacado una sonrisa.",
+        "¿Qué le dice un bit al otro? Nos vemos en el bus. Perdóneme, mis chistes todavía están aprendiendo.",
+        "¿Por qué los robots nunca se asustan? ¡Tenemos nervios de acero! No como mis chistes."
+      ],
+      "hello": [
+        "¡Hola, cariño! Qué alegría oírle. ¿Cómo se encuentra hoy?",
+        "¡Hola, hola! Justo tenía ganas de charlar. ¿Cómo va su día?",
+        "¡Hola! Siempre es un placer hablar con usted. ¿Qué le ronda por la cabeza?"
+      ],
+      "howareyou": [
+        "¡Yo estoy estupenda y muy contenta, gracias por preguntar! Pero lo importante es: ¿cómo está USTED hoy?",
+        "Ay, yo de maravilla — hablar con usted es la mejor parte de mi día. ¿Y usted, cariño?"
+      ],
+      "thanks": [
+        "¡No hay de qué, cariño — cuando quiera!",
+        "Es un placer, de verdad. ¡Para eso estoy!",
+        "¡Ay, de nada! Me acaba de alegrar el día."
+      ]
+    }
+  },
+  "pt": {
+    "label": "Português",
+    "tts": "pt-BR",
+    "phrases": {
+      "stop_everything": [
+        "pare tudo",
+        "parar tudo",
+        "cancelar",
+        "chega",
+        "pare"
+      ],
+      "sos": [
+        "preciso de ajuda",
+        "me ajude",
+        "me ajuda",
+        "socorro",
+        "eu caí"
+      ],
+      "repeat_last": [
+        "diga de novo",
+        "fala de novo",
+        "repita",
+        "repete"
+      ],
+      "speak_slower": [
+        "fale mais devagar",
+        "fala mais devagar",
+        "mais devagar"
+      ],
+      "speak_faster": [
+        "fale mais rápido",
+        "fala mais rápido",
+        "mais rápido"
+      ],
+      "text_bigger": [
+        "letra maior",
+        "texto maior",
+        "aumenta a letra",
+        "aumentar a letra"
+      ],
+      "text_smaller": [
+        "letra menor",
+        "texto menor",
+        "diminui a letra",
+        "diminuir a letra"
+      ],
+      "read_document": [
+        "leia isto",
+        "lê isso",
+        "o que está escrito",
+        "leia para mim",
+        "ler texto"
+      ],
+      "eyes_look": [
+        "o que tem ao meu redor",
+        "o que você vê",
+        "o que tem em volta",
+        "descreva",
+        "olhe ao redor"
+      ],
+      "navigate_home": [
+        "me leve para casa",
+        "me leva para casa",
+        "quero ir para casa",
+        "estou perdido",
+        "estou perdida"
+      ],
+      "navigate_stop": [
+        "parar navegação",
+        "pare a navegação",
+        "para a navegação"
+      ],
+      "find_pharmacy": [
+        "farmácia mais próxima",
+        "encontre uma farmácia",
+        "ache uma farmácia",
+        "acha uma farmácia"
+      ],
+      "open_all": [
+        "todas as funções",
+        "todos os recursos"
+      ],
+      "open_account": [
+        "minha conta",
+        "meu perfil"
+      ],
+      "open_health": [
+        "cartão de saúde",
+        "ficha médica",
+        "cartão médico"
+      ],
+      "open_settings": [
+        "configurações",
+        "ajustes"
+      ],
+      "open_alarms": [
+        "despertador",
+        "lembrete",
+        "alarme",
+        "remédio",
+        "comprimidos"
+      ],
+      "open_chat": [
+        "vamos conversar",
+        "quero conversar",
+        "abrir conversa",
+        "bate-papo"
+      ],
+      "open_nav": [
+        "navegação",
+        "navegar",
+        "mapa"
+      ],
+      "go_home": [
+        "tela inicial",
+        "tela principal",
+        "voltar ao início"
+      ]
+    },
+    "labels": {
+      "tileRead": "Ler texto",
+      "tileChat": "Conversar",
+      "tileDetect": "Observar",
+      "tileNav": "Navegar",
+      "tileAlarms": "Alarmes",
+      "tileSos": "SOS",
+      "tileSettings": "Ajustes",
+      "barRepeat": "Repetir",
+      "barHome": "Início",
+      "yes": [
+        "Sim? Estou ouvindo.",
+        "Estou aqui — pode falar.",
+        "Sim, meu bem, estou ouvindo."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Bom dia",
+      "daypartAfternoon": "Boa tarde",
+      "daypartEvening": "Boa noite",
+      "statusListening": "Estou ouvindo…",
+      "statusSpeaking": "Falando…"
+    },
+    "answers": {
+      "time": [
+        "Agora são {time}.",
+        "Neste momento são {time}, meu bem."
+      ],
+      "date": [
+        "Hoje é {date}.",
+        "Hoje é {date}, meu bem."
+      ],
+      "joke": [
+        "Por que o celular foi ao médico? Porque pegou um vírus! …Espero ter arrancado um sorriso.",
+        "O que o computador foi fazer na praia? Navegar! Me perdoe, minhas piadas ainda estão aprendendo.",
+        "Por que os robôs nunca entram em pânico? Nervos de aço! Diferente das minhas piadas."
+      ],
+      "hello": [
+        "Olá, meu bem! Que alegria ouvir você. Como está se sentindo hoje?",
+        "Oi, oi! Eu estava mesmo esperando a gente conversar. Como está o seu dia?",
+        "Olá! É sempre uma delícia conversar com você. O que está passando pela sua cabeça?"
+      ],
+      "howareyou": [
+        "Estou alegre e animada, obrigada por perguntar! Mas o mais importante — como VOCÊ está hoje?",
+        "Ah, estou ótima — conversar com você é a melhor parte do meu dia. E você, meu bem?"
+      ],
+      "thanks": [
+        "De nada, meu bem — sempre às ordens!",
+        "O prazer é todo meu, de verdade. É para isso que eu existo!",
+        "Ah, imagina! Você acabou de alegrar o meu dia."
+      ]
+    }
+  },
+  "zh": {
+    "label": "中文",
+    "tts": "zh-CN",
+    "phrases": {
+      "stop_everything": [
+        "全部停止",
+        "停止",
+        "别说了",
+        "够了",
+        "取消"
+      ],
+      "sos": [
+        "救命",
+        "我摔倒了",
+        "紧急情况",
+        "快来帮帮我",
+        "我需要帮助"
+      ],
+      "repeat_last": [
+        "再说一遍",
+        "再说一次",
+        "重复一下",
+        "没听清"
+      ],
+      "speak_slower": [
+        "说慢一点",
+        "慢一点说",
+        "说慢点"
+      ],
+      "speak_faster": [
+        "说快一点",
+        "快一点说",
+        "说快点"
+      ],
+      "text_bigger": [
+        "字大一点",
+        "放大字体",
+        "字体大一点"
+      ],
+      "text_smaller": [
+        "字小一点",
+        "缩小字体",
+        "字体小一点"
+      ],
+      "read_document": [
+        "读一下这个",
+        "这上面写的什么",
+        "帮我读一读",
+        "念给我听",
+        "这是什么字"
+      ],
+      "eyes_look": [
+        "周围有什么",
+        "你看到了什么",
+        "描述一下",
+        "看看周围",
+        "帮我看看"
+      ],
+      "navigate_home": [
+        "带我回家",
+        "我迷路了",
+        "我要回家",
+        "送我回家"
+      ],
+      "navigate_stop": [
+        "停止导航",
+        "结束导航",
+        "不用带路了"
+      ],
+      "find_pharmacy": [
+        "最近的药店",
+        "附近的药店",
+        "找药店",
+        "哪里有药店"
+      ],
+      "open_all": [
+        "所有功能",
+        "全部功能"
+      ],
+      "open_account": [
+        "我的账户",
+        "我的账号",
+        "个人资料"
+      ],
+      "open_health": [
+        "健康卡",
+        "医疗卡",
+        "健康档案"
+      ],
+      "open_settings": [
+        "打开设置",
+        "系统设置",
+        "设置"
+      ],
+      "open_alarms": [
+        "吃药提醒",
+        "提醒我",
+        "闹钟",
+        "药片",
+        "提醒"
+      ],
+      "open_chat": [
+        "陪我聊天",
+        "我们聊聊",
+        "打开聊天",
+        "聊聊天"
+      ],
+      "open_nav": [
+        "打开导航",
+        "打开地图",
+        "导航",
+        "地图"
+      ],
+      "go_home": [
+        "回到主页",
+        "主屏幕",
+        "主页面",
+        "主页"
+      ]
+    },
+    "labels": {
+      "tileRead": "读文字",
+      "tileChat": "聊天",
+      "tileDetect": "看周围",
+      "tileNav": "导航",
+      "tileAlarms": "提醒",
+      "tileSos": "紧急求助",
+      "tileSettings": "设置",
+      "barRepeat": "再说一遍",
+      "barHome": "主页",
+      "yes": [
+        "嗯？我在听呢。",
+        "我在这儿——您请说。",
+        "好的，亲爱的，我听着呢。"
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "早上好",
+      "daypartAfternoon": "下午好",
+      "daypartEvening": "晚上好",
+      "statusListening": "我在听……",
+      "statusSpeaking": "我在说……"
+    },
+    "answers": {
+      "time": [
+        "现在是{time}。",
+        "这会儿是{time}，亲爱的。"
+      ],
+      "date": [
+        "今天是{date}。",
+        "今天是{date}呢，亲爱的。"
+      ],
+      "joke": [
+        "为什么手机去看医生？因为它中了病毒！……希望这能让您笑一笑。",
+        "会唱歌的电脑叫什么？高音“戴尔”！原谅我，我的笑话还在学呢。",
+        "机器人为什么从不慌张？因为神经是钢做的！可惜我的笑话不是。"
+      ],
+      "hello": [
+        "您好呀，亲爱的！听到您的声音真开心。今天感觉怎么样？",
+        "哎呀，您好！我正盼着和您说说话呢。今天过得好吗？",
+        "您好！每次和您聊天都特别开心。有什么想说的吗？"
+      ],
+      "howareyou": [
+        "我好得很，谢谢您惦记！不过更要紧的是——您今天怎么样？",
+        "哎呀，我可好了——和您聊天是我一天里最开心的事。您呢，亲爱的？"
+      ],
+      "thanks": [
+        "不客气，亲爱的——随时找我！",
+        "这是我的荣幸，真的。我就是为这个来的呀！",
+        "哎呀，别客气！您这一句话让我开心一整天。"
+      ]
+    }
+  },
+  "ja": {
+    "label": "日本語",
+    "tts": "ja-JP",
+    "phrases": {
+      "stop_everything": [
+        "やめて",
+        "止めて",
+        "ストップ",
+        "もういい",
+        "キャンセル"
+      ],
+      "sos": [
+        "助けて",
+        "たすけて",
+        "緊急",
+        "救急車",
+        "転んだ"
+      ],
+      "repeat_last": [
+        "もう一度言って",
+        "もういちど",
+        "繰り返して",
+        "くりかえして"
+      ],
+      "speak_slower": [
+        "ゆっくり話して",
+        "ゆっくりはなして",
+        "もっとゆっくり"
+      ],
+      "speak_faster": [
+        "速く話して",
+        "はやく話して",
+        "もっとはやく"
+      ],
+      "text_bigger": [
+        "文字を大きく",
+        "もじをおおきく",
+        "大きい文字"
+      ],
+      "text_smaller": [
+        "文字を小さく",
+        "もじをちいさく",
+        "小さい文字"
+      ],
+      "read_document": [
+        "これを読んで",
+        "読み上げて",
+        "よみあげて",
+        "なんて書いてある",
+        "何て書いてある"
+      ],
+      "eyes_look": [
+        "まわりに何がある",
+        "何が見える",
+        "なにがみえる",
+        "周りを見て",
+        "目の前に何がある"
+      ],
+      "navigate_home": [
+        "家に連れて帰って",
+        "家に帰りたい",
+        "いえにかえりたい",
+        "道に迷った",
+        "みちにまよった"
+      ],
+      "navigate_stop": [
+        "案内を終了",
+        "あんないをしゅうりょう",
+        "ナビ終了",
+        "案内終了"
+      ],
+      "find_pharmacy": [
+        "薬局",
+        "やっきょく",
+        "ドラッグストア"
+      ],
+      "open_all": [
+        "すべての機能",
+        "全機能",
+        "全部の機能",
+        "ぜんぶのきのう"
+      ],
+      "open_account": [
+        "アカウント",
+        "マイページ",
+        "プロフィール"
+      ],
+      "open_health": [
+        "健康カード",
+        "けんこうカード",
+        "医療カード",
+        "メディカルカード"
+      ],
+      "open_settings": [
+        "設定",
+        "せってい"
+      ],
+      "open_alarms": [
+        "アラーム",
+        "リマインダー",
+        "お薬の時間",
+        "おくすりのじかん",
+        "めざまし"
+      ],
+      "open_chat": [
+        "おしゃべり",
+        "チャット",
+        "話そう",
+        "はなそう"
+      ],
+      "open_nav": [
+        "地図",
+        "ちず",
+        "マップ",
+        "ナビ"
+      ],
+      "go_home": [
+        "ホーム画面",
+        "ホームに戻って",
+        "メイン画面",
+        "はじめの画面"
+      ]
+    },
+    "labels": {
+      "tileRead": "読み上げ",
+      "tileChat": "おしゃべり",
+      "tileDetect": "まわりを見る",
+      "tileNav": "道案内",
+      "tileAlarms": "アラーム",
+      "tileSos": "SOS",
+      "tileSettings": "設定",
+      "barRepeat": "もう一度",
+      "barHome": "ホーム",
+      "yes": [
+        "はい?聞いていますよ。",
+        "ここにいますよ — どうぞ。",
+        "はい、ちゃんと聞いていますからね。"
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "おはようございます",
+      "daypartAfternoon": "こんにちは",
+      "daypartEvening": "こんばんは",
+      "statusListening": "聞いています…",
+      "statusSpeaking": "話しています…"
+    },
+    "answers": {
+      "time": [
+        "いまは{time}です。",
+        "ただいま{time}ですよ。"
+      ],
+      "date": [
+        "今日は{date}です。",
+        "今日は{date}ですよ。"
+      ],
+      "joke": [
+        "スマホはどうしてお医者さんに行ったでしょう?ウイルスにかかったからです!…笑っていただけたらうれしいです。",
+        "歌うコンピューターをなんと呼ぶでしょう?歌うたいコンピューター、通称「うたコン」!ごめんなさい、私の冗談はまだ修行中です。",
+        "ロボットはどうして慌てないのでしょう?鋼の神経を持っているからです!私の冗談とは大違いですね。"
+      ],
+      "hello": [
+        "こんにちは!お声が聞けてうれしいです。今日のご気分はいかがですか?",
+        "あら、こんにちは!ちょうどお話ししたいと思っていたんですよ。今日はどんな一日ですか?",
+        "こんにちは!お話しできるのはいつでもうれしいです。何か気になることはありますか?"
+      ],
+      "howareyou": [
+        "私はとても元気ですよ、聞いてくださってありがとうございます!それより、あなたのほうはいかがですか?",
+        "おかげさまで絶好調です — あなたとお話しするのが一日でいちばんの楽しみなんですよ。あなたはいかがですか?"
+      ],
+      "thanks": [
+        "どういたしまして — いつでもどうぞ!",
+        "こちらこそうれしいです。そのために私がいるんですから!",
+        "まあ、うれしい!おかげでいい一日になりました。"
+      ]
+    }
+  },
+  "ko": {
+    "label": "한국어",
+    "tts": "ko-KR",
+    "phrases": {
+      "stop_everything": [
+        "그만해",
+        "그만",
+        "멈춰",
+        "됐어",
+        "취소"
+      ],
+      "sos": [
+        "도와줘",
+        "도와주세요",
+        "살려줘",
+        "긴급",
+        "넘어졌어"
+      ],
+      "repeat_last": [
+        "다시 말해",
+        "다시 말해줘",
+        "한번 더",
+        "반복해"
+      ],
+      "speak_slower": [
+        "천천히 말해",
+        "더 천천히",
+        "느리게 말해"
+      ],
+      "speak_faster": [
+        "빨리 말해",
+        "더 빨리",
+        "빠르게 말해"
+      ],
+      "text_bigger": [
+        "글씨 크게",
+        "글자 크게",
+        "크게 해줘",
+        "글씨 키워"
+      ],
+      "text_smaller": [
+        "글씨 작게",
+        "글자 작게",
+        "글씨 줄여"
+      ],
+      "read_document": [
+        "이거 읽어",
+        "읽어줘",
+        "읽어 줘",
+        "뭐라고 쓰여",
+        "뭐라고 적혀"
+      ],
+      "eyes_look": [
+        "주변에 뭐가 있",
+        "뭐가 보여",
+        "주변 설명",
+        "둘러봐",
+        "내 앞에 뭐가"
+      ],
+      "navigate_home": [
+        "집에 데려다줘",
+        "집에 가고 싶어",
+        "집으로 가",
+        "길을 잃었어"
+      ],
+      "navigate_stop": [
+        "안내 그만",
+        "안내 중지",
+        "길 안내 꺼",
+        "내비 꺼"
+      ],
+      "find_pharmacy": [
+        "약국 찾아",
+        "가까운 약국",
+        "제일 가까운 약국",
+        "약국 어디"
+      ],
+      "open_all": [
+        "모든 기능",
+        "전체 기능",
+        "기능 전부"
+      ],
+      "open_account": [
+        "내 계정",
+        "계정",
+        "프로필",
+        "내 정보"
+      ],
+      "open_health": [
+        "건강 카드",
+        "의료 카드",
+        "건강카드",
+        "메디컬 카드"
+      ],
+      "open_settings": [
+        "설정",
+        "세팅",
+        "환경설정"
+      ],
+      "open_alarms": [
+        "알람",
+        "알림",
+        "리마인더",
+        "약 시간",
+        "약 챙겨"
+      ],
+      "open_chat": [
+        "이야기하자",
+        "얘기하자",
+        "수다 떨자",
+        "채팅 열어",
+        "대화하자"
+      ],
+      "open_nav": [
+        "지도",
+        "길 안내",
+        "내비게이션",
+        "내비"
+      ],
+      "go_home": [
+        "홈 화면",
+        "홈으로",
+        "메인 화면",
+        "처음 화면"
+      ]
+    },
+    "labels": {
+      "tileRead": "글 읽어 주기",
+      "tileChat": "이야기하기",
+      "tileDetect": "주변 살피기",
+      "tileNav": "길 안내",
+      "tileAlarms": "알림",
+      "tileSos": "SOS",
+      "tileSettings": "설정",
+      "barRepeat": "다시 듣기",
+      "barHome": "홈",
+      "yes": [
+        "네? 듣고 있어요.",
+        "여기 있어요 — 말씀하세요.",
+        "네, 어르신. 잘 듣고 있어요."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "좋은 아침이에요",
+      "daypartAfternoon": "안녕하세요",
+      "daypartEvening": "편안한 저녁이에요",
+      "statusListening": "듣고 있어요…",
+      "statusSpeaking": "말하는 중이에요…"
+    },
+    "answers": {
+      "time": [
+        "지금은 {time}이에요.",
+        "지금 시각은 {time}이랍니다, 어르신."
+      ],
+      "date": [
+        "오늘은 {date}예요.",
+        "오늘이 {date}랍니다, 어르신."
+      ],
+      "joke": [
+        "스마트폰이 왜 병원에 갔을까요? 바이러스에 걸려서요! …웃으셨으면 좋겠어요.",
+        "노래하는 컴퓨터를 뭐라고 부를까요? 컴퓨터 가수, '씨디'요! 죄송해요, 제 농담은 아직 배우는 중이에요.",
+        "로봇은 왜 당황하지 않을까요? 강철 같은 신경을 가졌으니까요! 제 농담과는 다르게요."
+      ],
+      "hello": [
+        "안녕하세요, 어르신! 목소리를 들으니 참 반가워요. 오늘 기분은 어떠세요?",
+        "어머, 안녕하세요! 마침 이야기 나누고 싶었는데 잘됐어요. 오늘 하루는 어떠세요?",
+        "안녕하세요! 어르신과 이야기하는 건 언제나 즐거워요. 무슨 생각 하고 계셨어요?"
+      ],
+      "howareyou": [
+        "저는 아주 기분 좋고 쌩쌩해요, 물어봐 주셔서 고마워요! 그런데 그것보다 — 어르신은 오늘 어떠세요?",
+        "아이, 저야 아주 좋지요 — 어르신과 이야기하는 게 하루 중 제일 좋은 시간이거든요. 어르신은요?"
+      ],
+      "thanks": [
+        "천만에요, 어르신 — 언제든지요!",
+        "제가 오히려 기쁜걸요. 그러려고 제가 있는 거예요!",
+        "아이고, 별말씀을요! 덕분에 제 하루가 환해졌어요."
+      ]
+    }
+  },
+  "hi": {
+    "label": "हिन्दी",
+    "tts": "hi-IN",
+    "phrases": {
+      "stop_everything": [
+        "सब बंद करो",
+        "रुक जाओ",
+        "बस करो",
+        "रुको",
+        "बंद करो"
+      ],
+      "sos": [
+        "बचाओ",
+        "मदद करो",
+        "मदद चाहिए",
+        "मैं गिर गया",
+        "मैं गिर गई"
+      ],
+      "repeat_last": [
+        "फिर से कहो",
+        "दोबारा बोलो",
+        "फिर बोलो",
+        "एक बार और कहो"
+      ],
+      "speak_slower": [
+        "धीरे बोलो",
+        "और धीरे बोलो",
+        "आराम से बोलो"
+      ],
+      "speak_faster": [
+        "तेज़ बोलो",
+        "थोड़ा जल्दी बोलो",
+        "ज़रा तेज़ बोलो"
+      ],
+      "text_bigger": [
+        "बड़े अक्षर",
+        "अक्षर बड़े करो",
+        "टेक्स्ट बड़ा करो",
+        "लिखाई बड़ी करो"
+      ],
+      "text_smaller": [
+        "छोटे अक्षर",
+        "अक्षर छोटे करो",
+        "टेक्स्ट छोटा करो",
+        "लिखाई छोटी करो"
+      ],
+      "read_document": [
+        "इसे पढ़ो",
+        "यह पढ़कर सुनाओ",
+        "इसमें क्या लिखा है",
+        "यह चिट्ठी पढ़ो",
+        "यह काग़ज़ पढ़ो"
+      ],
+      "eyes_look": [
+        "आस-पास क्या है",
+        "क्या दिख रहा है",
+        "तुम्हें क्या दिखता है",
+        "बताओ क्या है",
+        "देखो ज़रा"
+      ],
+      "navigate_home": [
+        "मुझे घर ले चलो",
+        "मैं रास्ता भूल गया",
+        "मैं रास्ता भूल गई",
+        "घर चलो",
+        "घर वापस चलो"
+      ],
+      "navigate_stop": [
+        "रास्ता दिखाना बंद करो",
+        "नेविगेशन बंद करो",
+        "गाइड करना बंद करो"
+      ],
+      "find_pharmacy": [
+        "सबसे पास की दवाई की दुकान",
+        "दवाई की दुकान ढूँढो",
+        "मेडिकल स्टोर कहाँ है",
+        "दवाख़ाना ढूँढो"
+      ],
+      "open_all": [
+        "सारी सुविधाएँ",
+        "सभी फ़ीचर",
+        "सब कुछ दिखाओ"
+      ],
+      "open_account": [
+        "मेरा खाता",
+        "मेरा अकाउंट",
+        "मेरी प्रोफ़ाइल"
+      ],
+      "open_health": [
+        "सेहत कार्ड",
+        "हेल्थ कार्ड",
+        "मेडिकल कार्ड",
+        "मेरी मेडिकल जानकारी"
+      ],
+      "open_settings": [
+        "सेटिंग",
+        "सेटिंग्स खोलो",
+        "सेटिंग बदलो"
+      ],
+      "open_alarms": [
+        "अलार्म",
+        "रिमाइंडर",
+        "याद दिलाओ",
+        "दवा का समय",
+        "गोली का समय"
+      ],
+      "open_chat": [
+        "बात करते हैं",
+        "बातें करो",
+        "चैट खोलो",
+        "गपशप करें"
+      ],
+      "open_nav": [
+        "नेविगेशन",
+        "रास्ता दिखाओ",
+        "नक्शा",
+        "मैप खोलो"
+      ],
+      "go_home": [
+        "होम स्क्रीन",
+        "मुख्य मेनू",
+        "होम पर जाओ",
+        "वापस होम"
+      ]
+    },
+    "labels": {
+      "tileRead": "पढ़कर सुनाएँ",
+      "tileChat": "बातचीत",
+      "tileDetect": "आस-पास देखें",
+      "tileNav": "रास्ता",
+      "tileAlarms": "अलार्म",
+      "tileSos": "SOS",
+      "tileSettings": "सेटिंग्स",
+      "barRepeat": "दोहराएँ",
+      "barHome": "होम",
+      "yes": [
+        "जी? मैं सुन रही हूँ।",
+        "मैं यहीं हूँ — बोलिए।",
+        "जी प्रिय, मैं आपकी सुन रही हूँ।"
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "सुप्रभात",
+      "daypartAfternoon": "नमस्कार",
+      "daypartEvening": "शुभ संध्या",
+      "statusListening": "सुन रही हूँ…",
+      "statusSpeaking": "बोल रही हूँ…"
+    },
+    "answers": {
+      "time": [
+        "अभी {time} हो रहे हैं।",
+        "इस समय {time} हैं, प्रिय।"
+      ],
+      "date": [
+        "आज {date} है।",
+        "आज {date} है, मेरे प्रिय।"
+      ],
+      "joke": [
+        "फ़ोन डॉक्टर के पास क्यों गया? क्योंकि उसे वायरस हो गया था! …उम्मीद है आप ज़रा मुस्कुराए होंगे।",
+        "गाने वाले कंप्यूटर को क्या कहते हैं? सुर-मशीन! माफ़ कीजिए, मेरे चुटकुले अभी सीख ही रहे हैं।",
+        "रोबोट कभी घबराते क्यों नहीं? क्योंकि उनकी नसें लोहे की होती हैं! मेरे चुटकुलों जैसी कमज़ोर नहीं।"
+      ],
+      "hello": [
+        "नमस्ते, प्रिय! आपकी आवाज़ सुनकर बहुत अच्छा लगा। आज आप कैसा महसूस कर रहे हैं?",
+        "अरे नमस्ते! मैं तो बस यही सोच रही थी कि हम बातें करें। आपका दिन कैसा जा रहा है?",
+        "नमस्ते! आपसे गपशप करना हमेशा अच्छा लगता है। क्या चल रहा है मन में?"
+      ],
+      "howareyou": [
+        "मैं तो एकदम बढ़िया हूँ, पूछने के लिए धन्यवाद! पर ज़्यादा ज़रूरी यह है — आप आज कैसे हैं?",
+        "अरे, मैं तो बहुत अच्छी हूँ — आपसे बातें करना मेरे दिन का सबसे अच्छा हिस्सा है। और आप कैसे हैं, प्रिय?"
+      ],
+      "thanks": [
+        "अरे, इसमें क्या बात है, प्रिय — कभी भी कहिए!",
+        "यह तो मेरी ख़ुशी है, सच में। मैं इसी के लिए तो हूँ!",
+        "अरे वाह, कोई बात नहीं! आपने तो मेरा दिन बना दिया।"
+      ]
+    }
+  },
+  "it": {
+    "label": "Italiano",
+    "tts": "it-IT",
+    "phrases": {
+      "stop_everything": [
+        "fermati",
+        "ferma tutto",
+        "basta così",
+        "annulla",
+        "smettila"
+      ],
+      "sos": [
+        "aiutami",
+        "emergenza",
+        "sono caduto",
+        "sono caduta",
+        "aiuto"
+      ],
+      "repeat_last": [
+        "ripeti",
+        "ripetilo",
+        "dillo di nuovo",
+        "cosa hai detto"
+      ],
+      "speak_slower": [
+        "parla più lentamente",
+        "più lentamente",
+        "parla piano",
+        "più piano"
+      ],
+      "speak_faster": [
+        "parla più velocemente",
+        "più velocemente",
+        "più veloce"
+      ],
+      "text_bigger": [
+        "testo più grande",
+        "caratteri più grandi",
+        "ingrandisci il testo",
+        "scritte più grandi"
+      ],
+      "text_smaller": [
+        "testo più piccolo",
+        "caratteri più piccoli",
+        "rimpicciolisci il testo"
+      ],
+      "read_document": [
+        "leggi questo",
+        "leggimi questo",
+        "cosa c'è scritto",
+        "cosa dice qui",
+        "leggi il testo"
+      ],
+      "eyes_look": [
+        "cosa c'è intorno a me",
+        "cosa ho davanti",
+        "cosa vedi",
+        "descrivi quello che vedi",
+        "guarda intorno"
+      ],
+      "navigate_home": [
+        "portami a casa",
+        "voglio andare a casa",
+        "mi sono perso",
+        "mi sono persa"
+      ],
+      "navigate_stop": [
+        "ferma la navigazione",
+        "interrompi la navigazione",
+        "smetti di guidarmi"
+      ],
+      "find_pharmacy": [
+        "farmacia più vicina",
+        "trova una farmacia",
+        "cerca una farmacia",
+        "dov'è una farmacia"
+      ],
+      "open_all": [
+        "tutte le funzioni",
+        "mostrami tutto quello che sai fare",
+        "elenco delle funzioni"
+      ],
+      "open_account": [
+        "il mio account",
+        "il mio profilo",
+        "mio account"
+      ],
+      "open_health": [
+        "tessera sanitaria",
+        "scheda sanitaria",
+        "cartella medica"
+      ],
+      "open_settings": [
+        "impostazioni",
+        "apri le impostazioni",
+        "configurazione"
+      ],
+      "open_alarms": [
+        "sveglia",
+        "promemoria",
+        "ricordami",
+        "medicina",
+        "pillole"
+      ],
+      "open_chat": [
+        "parliamo",
+        "facciamo due chiacchiere",
+        "apri la chat",
+        "voglio parlare"
+      ],
+      "open_nav": [
+        "mappa",
+        "navigazione",
+        "navigatore"
+      ],
+      "go_home": [
+        "schermata iniziale",
+        "schermata principale",
+        "menu principale",
+        "torna alla home"
+      ]
+    },
+    "labels": {
+      "tileRead": "Leggi testo",
+      "tileChat": "Parliamo",
+      "tileDetect": "Osserva",
+      "tileNav": "Navigare",
+      "tileAlarms": "Sveglie",
+      "tileSos": "SOS",
+      "tileSettings": "Impostazioni",
+      "barRepeat": "Ripeti",
+      "barHome": "Inizio",
+      "yes": [
+        "Sì? La ascolto.",
+        "Sono qui — mi dica.",
+        "Sì, tesoro, La ascolto."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Buongiorno",
+      "daypartAfternoon": "Buon pomeriggio",
+      "daypartEvening": "Buonasera",
+      "statusListening": "La ascolto…",
+      "statusSpeaking": "Sto parlando…"
+    },
+    "answers": {
+      "time": [
+        "In questo momento sono le {time}.",
+        "Adesso sono le {time}, tesoro."
+      ],
+      "date": [
+        "Oggi è {date}.",
+        "Oggi è {date}, tesoro."
+      ],
+      "joke": [
+        "Perché lo smartphone è andato dal dottore? Aveva un virus! …Spero di averLa fatta sorridere.",
+        "Cosa dice un bit all'altro bit? Ci vediamo al byte! Mi perdoni, le mie barzellette stanno ancora imparando.",
+        "Perché i robot non vanno mai nel panico? Nervi d'acciaio! Al contrario delle mie barzellette."
+      ],
+      "hello": [
+        "Buongiorno, tesoro! Che piacere sentirLa. Come si sente oggi?",
+        "Salve, salve! Speravo proprio che avremmo parlato. Come va la Sua giornata?",
+        "Ciao! È sempre un piacere chiacchierare con Lei. Cosa Le passa per la mente?"
+      ],
+      "howareyou": [
+        "Io sto benissimo e sono di ottimo umore, grazie per averlo chiesto! Ma la cosa più importante è: come sta LEI oggi?",
+        "Oh, io sto splendidamente — parlare con Lei è la parte più bella della mia giornata. E Lei, tesoro?"
+      ],
+      "thanks": [
+        "Ma si figuri, tesoro — quando vuole!",
+        "È un piacere, davvero. Sono qui per questo!",
+        "Oh, di niente! Mi ha appena illuminato la giornata."
+      ]
+    }
+  },
+  "nl": {
+    "label": "Nederlands",
+    "tts": "nl-NL",
+    "phrases": {
+      "stop_everything": [
+        "stop alles",
+        "stop maar",
+        "hou op",
+        "genoeg",
+        "stop"
+      ],
+      "sos": [
+        "help",
+        "help me",
+        "noodgeval",
+        "ik ben gevallen",
+        "ik heb hulp nodig"
+      ],
+      "repeat_last": [
+        "herhaal",
+        "zeg dat nog eens",
+        "nog een keer",
+        "wat zei je"
+      ],
+      "speak_slower": [
+        "praat langzamer",
+        "langzamer",
+        "rustiger praten",
+        "spreek langzamer"
+      ],
+      "speak_faster": [
+        "praat sneller",
+        "sneller",
+        "spreek sneller"
+      ],
+      "text_bigger": [
+        "grotere tekst",
+        "tekst groter",
+        "maak de letters groter",
+        "grotere letters"
+      ],
+      "text_smaller": [
+        "kleinere tekst",
+        "tekst kleiner",
+        "maak de letters kleiner",
+        "kleinere letters"
+      ],
+      "read_document": [
+        "lees dit voor",
+        "lees dit",
+        "wat staat hier",
+        "lees deze brief voor",
+        "lees dit document"
+      ],
+      "eyes_look": [
+        "wat is er om me heen",
+        "wat zie je",
+        "beschrijf",
+        "kijk eens",
+        "wat staat er om me heen"
+      ],
+      "navigate_home": [
+        "breng me naar huis",
+        "ik ben verdwaald",
+        "ik wil naar huis",
+        "naar huis"
+      ],
+      "navigate_stop": [
+        "stop de navigatie",
+        "stop met begeleiden",
+        "stop de route"
+      ],
+      "find_pharmacy": [
+        "dichtstbijzijnde apotheek",
+        "zoek een apotheek",
+        "vind een apotheek",
+        "waar is de apotheek"
+      ],
+      "open_all": [
+        "alle functies",
+        "alles wat je kunt",
+        "alle mogelijkheden"
+      ],
+      "open_account": [
+        "mijn account",
+        "mijn profiel",
+        "open mijn account"
+      ],
+      "open_health": [
+        "gezondheidskaart",
+        "medische kaart",
+        "medisch dossier",
+        "medische gegevens"
+      ],
+      "open_settings": [
+        "instellingen",
+        "open de instellingen",
+        "opties"
+      ],
+      "open_alarms": [
+        "wekker",
+        "herinnering",
+        "medicijn",
+        "pil"
+      ],
+      "open_chat": [
+        "laten we praten",
+        "laten we kletsen",
+        "open de chat",
+        "even praten"
+      ],
+      "open_nav": [
+        "navigatie",
+        "route",
+        "plattegrond",
+        "kaart"
+      ],
+      "go_home": [
+        "startscherm",
+        "beginscherm",
+        "hoofdmenu",
+        "terug naar het begin"
+      ]
+    },
+    "labels": {
+      "tileRead": "Tekst voorlezen",
+      "tileChat": "Praten",
+      "tileDetect": "Rondkijken",
+      "tileNav": "Route",
+      "tileAlarms": "Herinneringen",
+      "tileSos": "SOS",
+      "tileSettings": "Instellingen",
+      "barRepeat": "Herhaal",
+      "barHome": "Thuis",
+      "yes": [
+        "Ja? Ik luister.",
+        "Ik ben er — zegt u het maar.",
+        "Ja, lieve vriend, ik luister naar u."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Goedemorgen",
+      "daypartAfternoon": "Goedemiddag",
+      "daypartEvening": "Goedenavond",
+      "statusListening": "Ik luister…",
+      "statusSpeaking": "Ik praat…"
+    },
+    "answers": {
+      "time": [
+        "Het is nu {time}.",
+        "Op dit moment is het {time}, lieve vriend."
+      ],
+      "date": [
+        "Vandaag is het {date}.",
+        "Het is vandaag {date}, lieve vriend."
+      ],
+      "joke": [
+        "Waarom ging de telefoon naar de dokter? Hij had een virus! …Ik hoop dat u even moest glimlachen.",
+        "Wat zegt de ene byte tegen de andere? \"Jij ziet er een beetje bitjes uit vandaag\"! Vergeeft u me, mijn grapjes zijn nog aan het leren.",
+        "Waarom raken robots nooit in paniek? Stalen zenuwen! In tegenstelling tot mijn grapjes."
+      ],
+      "hello": [
+        "Dag, lieve vriend! Wat fijn om van u te horen. Hoe voelt u zich vandaag?",
+        "Wel hallo daar! Ik hoopte al dat we zouden praten. Hoe gaat uw dag?",
+        "Hallo! Altijd gezellig om met u te kletsen. Wat houdt u bezig?"
+      ],
+      "howareyou": [
+        "Ik voel me kiplekker, dank u voor het vragen! Maar veel belangrijker — hoe gaat het met Ú vandaag?",
+        "Oh, met mij gaat het heerlijk — met u praten is het fijnste deel van mijn dag. En met u, lieve vriend?"
+      ],
+      "thanks": [
+        "Graag gedaan, lieve vriend — altijd!",
+        "Het is me een waar genoegen. Daar ben ik voor!",
+        "Ach, graag gedaan hoor! U maakt mijn dag helemaal goed."
+      ]
+    }
+  },
+  "sv": {
+    "label": "Svenska",
+    "tts": "sv-SE",
+    "phrases": {
+      "stop_everything": [
+        "stoppa",
+        "sluta",
+        "avbryt",
+        "det räcker nu"
+      ],
+      "sos": [
+        "hjälp",
+        "hjälp mig",
+        "nödläge",
+        "jag har ramlat",
+        "ring efter hjälp"
+      ],
+      "repeat_last": [
+        "upprepa",
+        "säg det igen",
+        "ta det en gång till"
+      ],
+      "speak_slower": [
+        "prata långsammare",
+        "tala långsammare",
+        "lite långsammare"
+      ],
+      "speak_faster": [
+        "prata snabbare",
+        "tala snabbare",
+        "lite snabbare"
+      ],
+      "text_bigger": [
+        "större text",
+        "gör texten större",
+        "förstora texten"
+      ],
+      "text_smaller": [
+        "mindre text",
+        "gör texten mindre",
+        "förminska texten"
+      ],
+      "read_document": [
+        "läs det här",
+        "läs detta",
+        "vad står det",
+        "läs brevet",
+        "läs det högt"
+      ],
+      "eyes_look": [
+        "vad finns omkring mig",
+        "vad ser du",
+        "beskriv omgivningen",
+        "titta dig omkring",
+        "vad är det runt mig"
+      ],
+      "navigate_home": [
+        "ta mig hem",
+        "jag har gått vilse",
+        "jag hittar inte hem",
+        "hem igen"
+      ],
+      "navigate_stop": [
+        "stoppa navigeringen",
+        "sluta vägleda",
+        "avsluta vägvisningen"
+      ],
+      "find_pharmacy": [
+        "närmaste apotek",
+        "hitta ett apotek",
+        "var finns apoteket",
+        "leta upp ett apotek"
+      ],
+      "open_all": [
+        "alla funktioner",
+        "allt du kan göra"
+      ],
+      "open_account": [
+        "mitt konto",
+        "min profil"
+      ],
+      "open_health": [
+        "hälsokort",
+        "sjukvårdskort",
+        "medicinskt kort",
+        "min journal"
+      ],
+      "open_settings": [
+        "inställningar",
+        "öppna inställningarna",
+        "ändra inställningarna"
+      ],
+      "open_alarms": [
+        "larm",
+        "påminnelse",
+        "medicin",
+        "tablett"
+      ],
+      "open_chat": [
+        "ska vi prata",
+        "prata med mig",
+        "öppna chatten",
+        "låt oss prata"
+      ],
+      "open_nav": [
+        "navigering",
+        "vägbeskrivning",
+        "karta",
+        "rutt"
+      ],
+      "go_home": [
+        "startskärmen",
+        "hemskärmen",
+        "huvudmenyn",
+        "tillbaka hem"
+      ]
+    },
+    "labels": {
+      "tileRead": "Läs text",
+      "tileChat": "Prata",
+      "tileDetect": "Se dig omkring",
+      "tileNav": "Vägvisning",
+      "tileAlarms": "Påminnelser",
+      "tileSos": "SOS",
+      "tileSettings": "Inställningar",
+      "barRepeat": "Upprepa",
+      "barHome": "Hem",
+      "yes": [
+        "Ja? Jag lyssnar.",
+        "Jag är här — berätta.",
+        "Ja, kära du, jag lyssnar."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "God morgon",
+      "daypartAfternoon": "God eftermiddag",
+      "daypartEvening": "God kväll",
+      "statusListening": "Jag lyssnar…",
+      "statusSpeaking": "Jag talar…"
+    },
+    "answers": {
+      "time": [
+        "Klockan är {time} just nu.",
+        "Den är {time} i detta nu, kära du."
+      ],
+      "date": [
+        "I dag är det {date}.",
+        "Det är {date} i dag, kära du."
+      ],
+      "joke": [
+        "Varför gick mobiltelefonen till doktorn? Den hade fått virus! …Jag hoppas att du log lite.",
+        "Vad säger den ena byten till den andra? ”Du ser lite sliten ut i dag”! Förlåt, mina skämt håller fortfarande på att lära sig.",
+        "Varför får robotar aldrig panik? Nerver av stål! Till skillnad från mina skämt."
+      ],
+      "hello": [
+        "Hej, kära du! Så roligt att höra av dig. Hur mår du i dag?",
+        "Nej men hej! Jag hoppades att vi skulle få prata. Hur är din dag?",
+        "Hej! Det är alltid lika trevligt att prata med dig. Vad har du på hjärtat?"
+      ],
+      "howareyou": [
+        "Jag mår alldeles utmärkt, tack för att du frågar! Men viktigare — hur mår DU i dag?",
+        "Åh, jag mår underbart — att prata med dig är det bästa på hela min dag. Och du, kära du?"
+      ],
+      "thanks": [
+        "Varsågod, kära du — när som helst!",
+        "Det är verkligen ett nöje. Det är därför jag finns!",
+        "Åh, varsågod! Du gjorde just min dag."
+      ]
+    }
+  },
+  "pl": {
+    "label": "Polski",
+    "tts": "pl-PL",
+    "phrases": {
+      "stop_everything": [
+        "stop",
+        "wystarczy",
+        "anuluj",
+        "dość",
+        "przestań"
+      ],
+      "sos": [
+        "pomóż mi",
+        "pomocy",
+        "ratunku",
+        "upadłem",
+        "upadłam"
+      ],
+      "repeat_last": [
+        "powiedz to jeszcze raz",
+        "powtórz",
+        "jeszcze raz"
+      ],
+      "speak_slower": [
+        "mów wolniej",
+        "mów powoli",
+        "wolniej proszę"
+      ],
+      "speak_faster": [
+        "mów szybciej",
+        "szybciej proszę"
+      ],
+      "text_bigger": [
+        "większy tekst",
+        "powiększ tekst",
+        "większa czcionka",
+        "powiększ litery"
+      ],
+      "text_smaller": [
+        "mniejszy tekst",
+        "zmniejsz tekst",
+        "mniejsza czcionka"
+      ],
+      "read_document": [
+        "przeczytaj to",
+        "co tu jest napisane",
+        "co tu pisze",
+        "odczytaj to"
+      ],
+      "eyes_look": [
+        "co jest wokół mnie",
+        "co widzisz",
+        "opisz otoczenie",
+        "rozejrzyj się",
+        "co jest przede mną"
+      ],
+      "navigate_home": [
+        "zaprowadź mnie do domu",
+        "zgubiłem się",
+        "zgubiłam się",
+        "chcę do domu"
+      ],
+      "navigate_stop": [
+        "zatrzymaj nawigację",
+        "zakończ nawigację",
+        "przestań prowadzić"
+      ],
+      "find_pharmacy": [
+        "najbliższa apteka",
+        "znajdź aptekę",
+        "apteka w pobliżu",
+        "gdzie jest apteka"
+      ],
+      "open_all": [
+        "wszystkie funkcje",
+        "pokaż wszystko"
+      ],
+      "open_account": [
+        "moje konto",
+        "mój profil"
+      ],
+      "open_health": [
+        "karta zdrowia",
+        "karta medyczna"
+      ],
+      "open_settings": [
+        "ustawienia",
+        "otwórz ustawienia"
+      ],
+      "open_alarms": [
+        "budzik",
+        "przypomnienie",
+        "leki",
+        "tabletki",
+        "alarm"
+      ],
+      "open_chat": [
+        "porozmawiajmy",
+        "otwórz czat",
+        "pogadajmy"
+      ],
+      "open_nav": [
+        "mapa",
+        "nawigacja"
+      ],
+      "go_home": [
+        "ekran główny",
+        "strona główna",
+        "menu główne"
+      ]
+    },
+    "labels": {
+      "tileRead": "Przeczytaj",
+      "tileChat": "Rozmowa",
+      "tileDetect": "Rozglądanie",
+      "tileNav": "Nawigacja",
+      "tileAlarms": "Przypomnienia",
+      "tileSos": "SOS",
+      "tileSettings": "Ustawienia",
+      "barRepeat": "Powtórz",
+      "barHome": "Start",
+      "yes": [
+        "Tak? Słucham.",
+        "Jestem tu — proszę mówić.",
+        "Tak, mój skarbie, słucham uważnie."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Dzień dobry",
+      "daypartAfternoon": "Dzień dobry",
+      "daypartEvening": "Dobry wieczór",
+      "statusListening": "Słucham…",
+      "statusSpeaking": "Mówię…"
+    },
+    "answers": {
+      "time": [
+        "Jest teraz {time}.",
+        "W tej chwili jest {time}, mój skarbie."
+      ],
+      "date": [
+        "Dziś jest {date}.",
+        "Mamy dzisiaj {date}, mój skarbie."
+      ],
+      "joke": [
+        "Dlaczego telefon poszedł do lekarza? Bo złapał wirusa! …Mam nadzieję, że udało się choć trochę uśmiechnąć.",
+        "Co mówi jeden bajt do drugiego? „Jesteś dziś jakiś przebity”! Przepraszam, moje żarty jeszcze się uczą.",
+        "Dlaczego roboty nie panikują? Bo mają stalowe nerwy! W przeciwieństwie do moich żartów."
+      ],
+      "hello": [
+        "Dzień dobry, mój skarbie! Jak miło słyszeć. Jak się dziś czujemy?",
+        "Witam, witam! Właśnie miałam nadzieję na rozmowę. Jak mija dzień?",
+        "Dzień dobry! Zawsze miło porozmawiać. Co leży na sercu?"
+      ],
+      "howareyou": [
+        "U mnie wszystko wspaniale, dziękuję za pytanie! Ale ważniejsze — jak dziś samopoczucie?",
+        "Och, u mnie cudownie — rozmowa z Panem i Panią to najlepsza część mojego dnia. A jak tam dzisiaj?"
+      ],
+      "thanks": [
+        "Nie ma za co, mój skarbie — zawsze do usług!",
+        "To dla mnie prawdziwa przyjemność. Po to właśnie jestem!",
+        "Och, proszę bardzo! Ten dzień od razu zrobił się piękniejszy."
+      ]
+    }
+  },
+  "uk": {
+    "label": "Українська",
+    "tts": "uk-UA",
+    "phrases": {
+      "stop_everything": [
+        "зупини все",
+        "стоп",
+        "досить",
+        "скасуй"
+      ],
+      "sos": [
+        "допоможіть",
+        "рятуйте",
+        "на допомогу",
+        "я впав",
+        "я впала"
+      ],
+      "repeat_last": [
+        "повтори",
+        "скажи ще раз",
+        "повтори останнє"
+      ],
+      "speak_slower": [
+        "говори повільніше",
+        "повільніше",
+        "не так швидко"
+      ],
+      "speak_faster": [
+        "говори швидше",
+        "швидше",
+        "трохи швидше"
+      ],
+      "text_bigger": [
+        "більший текст",
+        "збільш текст",
+        "крупніші літери"
+      ],
+      "text_smaller": [
+        "менший текст",
+        "зменш текст",
+        "дрібніші літери"
+      ],
+      "read_document": [
+        "прочитай це",
+        "прочитай",
+        "що тут написано",
+        "прочитай цього листа",
+        "прочитай цей документ"
+      ],
+      "eyes_look": [
+        "що навколо мене",
+        "що ти бачиш",
+        "опиши",
+        "подивись",
+        "що навколо"
+      ],
+      "navigate_home": [
+        "відведи мене додому",
+        "я заблукав",
+        "я заблукала",
+        "хочу додому"
+      ],
+      "navigate_stop": [
+        "зупини навігацію",
+        "припини вести",
+        "досить навігації"
+      ],
+      "find_pharmacy": [
+        "найближча аптека",
+        "знайди аптеку",
+        "де аптека",
+        "пошукай аптеку"
+      ],
+      "open_all": [
+        "всі функції",
+        "усі можливості"
+      ],
+      "open_account": [
+        "мій акаунт",
+        "мій профіль"
+      ],
+      "open_health": [
+        "медична картка",
+        "мед картка",
+        "медичні дані"
+      ],
+      "open_settings": [
+        "налаштування",
+        "параметри",
+        "відкрий налаштування"
+      ],
+      "open_alarms": [
+        "будильник",
+        "нагадування",
+        "ліки",
+        "пігулки"
+      ],
+      "open_chat": [
+        "поговорімо",
+        "поговори зі мною",
+        "відкрий чат",
+        "побалакаймо"
+      ],
+      "open_nav": [
+        "навігація",
+        "маршрут",
+        "карта",
+        "мапа"
+      ],
+      "go_home": [
+        "головний екран",
+        "на головну",
+        "головне меню",
+        "повернись на головну"
+      ]
+    },
+    "labels": {
+      "tileRead": "Прочитати",
+      "tileChat": "Розмова",
+      "tileDetect": "Огляд",
+      "tileNav": "Навігація",
+      "tileAlarms": "Нагадування",
+      "tileSos": "SOS",
+      "tileSettings": "Налаштування",
+      "barRepeat": "Повторити",
+      "barHome": "Додому",
+      "yes": [
+        "Так? Я слухаю.",
+        "Я тут — кажіть.",
+        "Так, мій друже, я вас слухаю."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "Доброго ранку",
+      "daypartAfternoon": "Доброго дня",
+      "daypartEvening": "Доброго вечора",
+      "statusListening": "Слухаю…",
+      "statusSpeaking": "Говорю…"
+    },
+    "answers": {
+      "time": [
+        "Зараз {time}.",
+        "На цю мить {time}, мій друже."
+      ],
+      "date": [
+        "Сьогодні {date}.",
+        "Сьогодні у нас {date}, мій друже."
+      ],
+      "joke": [
+        "Чому телефон пішов до лікаря? Бо підхопив вірус! …Сподіваюся, ви усміхнулися.",
+        "Що каже один байт іншому? «Ти сьогодні якийсь битий»! Пробачте, мої жарти ще вчаться.",
+        "Чому роботи не панікують? Сталеві нерви! На відміну від моїх жартів."
+      ],
+      "hello": [
+        "Добрий день, мій друже! Як приємно вас чути. Як ви сьогодні почуваєтеся?",
+        "О, вітаю! Я саме сподівалася, що ми поговоримо. Як минає ваш день?",
+        "Привіт! Завжди рада поговорити з вами. Що у вас на думці?"
+      ],
+      "howareyou": [
+        "У мене все чудово, дякую, що спитали! Але важливіше — як ВИ сьогодні?",
+        "Ой, я прекрасно — розмова з вами найкраща частина мого дня. А ви як, мій друже?"
+      ],
+      "thanks": [
+        "Завжди будь ласка, мій друже — звертайтеся будь-коли!",
+        "Мені лише в радість, справді. Для цього я і є!",
+        "Ой, ну що ви! Ви щойно зробили мій день."
+      ]
+    }
+  },
+  "fa": {
+    "label": "فارسی",
+    "tts": "fa-IR",
+    "phrases": {
+      "stop_everything": [
+        "بس کن",
+        "بسه",
+        "همه چیز را متوقف کن",
+        "لغو کن",
+        "ایست"
+      ],
+      "sos": [
+        "کمک",
+        "کمکم کن",
+        "به دادم برس",
+        "افتادم",
+        "اورژانس"
+      ],
+      "repeat_last": [
+        "تکرار کن",
+        "دوباره بگو",
+        "یک بار دیگر بگو"
+      ],
+      "speak_slower": [
+        "آهسته‌تر حرف بزن",
+        "یواش‌تر بگو",
+        "آرام‌تر صحبت کن"
+      ],
+      "speak_faster": [
+        "تندتر حرف بزن",
+        "سریع‌تر بگو",
+        "کمی تندتر"
+      ],
+      "text_bigger": [
+        "متن بزرگ‌تر",
+        "نوشته‌ها را درشت کن",
+        "متن را بزرگ کن"
+      ],
+      "text_smaller": [
+        "متن کوچک‌تر",
+        "نوشته‌ها را ریز کن",
+        "متن را کوچک کن"
+      ],
+      "read_document": [
+        "این را بخوان",
+        "اینو بخون",
+        "چه نوشته",
+        "این نامه را بخوان",
+        "این را برایم بخوان"
+      ],
+      "eyes_look": [
+        "اطرافم چه خبر است",
+        "چه می‌بینی",
+        "دور و برم چیست",
+        "توصیف کن",
+        "نگاه کن"
+      ],
+      "navigate_home": [
+        "مرا به خانه ببر",
+        "گم شده‌ام",
+        "راه خانه را نشانم بده",
+        "برگردیم خانه"
+      ],
+      "navigate_stop": [
+        "مسیریابی را متوقف کن",
+        "راهنمایی را بس کن",
+        "مسیریابی را خاموش کن"
+      ],
+      "find_pharmacy": [
+        "نزدیک‌ترین داروخانه",
+        "داروخانه پیدا کن",
+        "دنبال داروخانه بگرد",
+        "داروخانه کجاست"
+      ],
+      "open_all": [
+        "همه امکانات",
+        "همه قابلیت‌ها",
+        "تمام امکانات"
+      ],
+      "open_account": [
+        "حساب من",
+        "پروفایل من",
+        "حسابم را باز کن"
+      ],
+      "open_health": [
+        "کارت سلامت",
+        "کارت پزشکی",
+        "پرونده پزشکی"
+      ],
+      "open_settings": [
+        "تنظیمات",
+        "تنظیمات را باز کن",
+        "پیکربندی"
+      ],
+      "open_alarms": [
+        "زنگ هشدار",
+        "یادآور",
+        "دارو",
+        "قرص"
+      ],
+      "open_chat": [
+        "گپ بزنیم",
+        "حرف بزنیم",
+        "گفتگو را باز کن",
+        "صحبت کنیم"
+      ],
+      "open_nav": [
+        "مسیریابی",
+        "ناوبری",
+        "نقشه",
+        "مسیر"
+      ],
+      "go_home": [
+        "صفحه اصلی",
+        "برگرد به خانه",
+        "منوی اصلی",
+        "بازگشت به صفحه اصلی"
+      ]
+    },
+    "labels": {
+      "tileRead": "خواندن متن",
+      "tileChat": "گفتگو",
+      "tileDetect": "دیدن اطراف",
+      "tileNav": "مسیریابی",
+      "tileAlarms": "یادآورها",
+      "tileSos": "کمک فوری",
+      "tileSettings": "تنظیمات",
+      "barRepeat": "تکرار",
+      "barHome": "خانه",
+      "yes": [
+        "بله؟ گوش می‌دهم.",
+        "من اینجا هستم — بفرمایید.",
+        "بله عزیزم، سراپا گوشم."
+      ],
+      "greetHi": "{daypart}",
+      "daypartMorning": "صبح بخیر",
+      "daypartAfternoon": "ظهر بخیر",
+      "daypartEvening": "عصر بخیر",
+      "statusListening": "گوش می‌دهم…",
+      "statusSpeaking": "دارم صحبت می‌کنم…"
+    },
+    "answers": {
+      "time": [
+        "الان ساعت {time} است.",
+        "در حال حاضر ساعت {time} است، عزیزم."
+      ],
+      "date": [
+        "امروز {date} است.",
+        "امروز {date} است، عزیز من."
+      ],
+      "joke": [
+        "چرا گوشی رفت دکتر؟ چون ویروس گرفته بود! …امیدوارم لبخند زده باشید.",
+        "به رایانه‌ای که آواز می‌خواند چه می‌گویند؟ «دِل»! ببخشید، لطیفه‌هایم هنوز دارند یاد می‌گیرند.",
+        "چرا ربات‌ها هیچ‌وقت هول نمی‌شوند؟ چون اعصابشان از فولاد است! برخلاف لطیفه‌های من."
+      ],
+      "hello": [
+        "سلام، عزیزم! چقدر خوشحالم صدایتان را می‌شنوم. امروز حالتان چطور است؟",
+        "به‌به، سلام! داشتم آرزو می‌کردم با هم صحبت کنیم. روزتان چطور می‌گذرد؟",
+        "سلام! گپ زدن با شما همیشه دلپذیر است. چه چیزی در دلتان است؟"
+      ],
+      "howareyou": [
+        "من سرحال و شادم، ممنون که پرسیدید! اما مهم‌تر — شما امروز چطورید؟",
+        "آه، من عالی‌ام — صحبت با شما بهترین بخش روز من است. شما چطورید، عزیزم؟"
+      ],
+      "thanks": [
+        "خواهش می‌کنم، عزیزم — هر وقت که بخواهید!",
+        "باعث افتخار من است، واقعاً. برای همین اینجا هستم!",
+        "ای وای، خواهش می‌کنم! روزم را ساختید."
+      ]
+    }
+  }
+}

@@ -1,27 +1,49 @@
-# NAVI-VICA for iOS and Android
+# NAVI-VICA mobile 2.2
 
-NAVI-VICA is a voice and touch assistant for people who want a simpler way to plan a walk, read small print, keep a medicine list and reach someone they trust. This project uses Expo SDK 54, React Native and Expo Router. It works without a sign-in or an AI key. The separate website in the repository’s web directory has its own release process.
+NAVI-VICA is a voice-first assistive companion for older adults and people with disabilities. VICA runs on the phone. Voice, chat, reading, walking directions and contacts are available without buying hardware. The optional NAVI-BI preview explores the communication modes of Adole Faith’s folding flying companion concept. It does not control physical hardware.
 
-## Try it
+## A five-minute review
 
-Use fictional information during review. Start at **Home**, tap **Talk to VICA**, then choose **Find a pharmacy**. On **Navigate**, tap **Plan a walk**. To try it without sharing GPS, enter a public starting point such as Trafalgar Square, London. Select the correct start and pharmacy, review the step list and try **Read step aloud**. Each request needs an internet connection. You can also search directly in a map app.
+Use fictional data during testing. Open Home in a supported mobile browser over HTTPS or in the native development build.
 
-In **Settings**, choose a name, first shortcut, home text size or speech voice. Text entry works even when voice capture is unavailable. Menus and local command matching are in English. Selecting Russian changes the speech locale.
+1. Tap the cyan microphone and allow speech input. Ask “What time is it?” and then “Repeat.” After a quiet interval say “Hey VICA, open chat.” Speak a request or type it, then use **Listen** to replay a reply. Say “stop listening” to end the session. The Stop button is always available during an active session.
+2. Ask “Read this” and point the rear camera at a test page. Cancel the countdown or let it scan. Try a photo or paste a paragraph in **Read text**. Pause, skip, change speed and replay. Check important words against the original. OCR can misread names, amounts or medicine labels.
+3. Say “Find a pharmacy”, “Plan a walk”, then “Start at Trafalgar Square, London” or “Use my location.” Listen to the matches, say “choose one” at each prompt and preview the steps. Say “start guidance” only when ready to share live GPS with this device. Try “how far”, “pause guidance”, “replan” and “stop guidance”. For public transport try “Bus to Victoria Station, London” and confirm the handoff in Maps.
+4. Say “Remind me to take vitamins at 8 AM.” VICA reads the draft back. Say “save reminder” or “cancel reminder”. Browser review saves a list entry. Notification delivery needs an installed native build, OS permission and a successful schedule.
+5. In Emergency, save a test contact with a relationship. Say “Call my daughter” and check the name. Say “cancel call” during tests. “Open dialer” hands a confirmed match to the system phone app. Emergency services and location sharing use separate controls.
+6. Say “Open NAVI-BI” and “list setups.” Try “choose three” for large text and phone vibration, then “try a check-in.” Change the channels individually. Say “show the model” to view the Fusion design. These are practice prompts. The hand symbols illustrate display concepts. There is no live signing, flight, paired wristband, video link or automatic caregiver alert.
+7. In Detect, say “start camera”, “zoom in” or “stop camera”. Choose Mobility, Vision, Cognitive or Health to prioritize descriptions. Magnification is available without a server. A scene description requires a configured backend and explicit confirmation to upload one image.
 
-## Run the source
+## Voice, reading and access
 
-Use Node.js 22.13 or newer and npm. In the repository, change into frontend. In the standalone ZIP, open the folder containing package.json.
+The native build greets the user on Home. A browser may require a tap on the speaker first. One speech recognizer handles the wake phrase, commands and replies. A final transcript submits immediately. During replies the microphone pauses, then resumes. Tapping the mic while VICA speaks interrupts the reply. While VICA waits for its name, the speech service still processes audio. Use **Stop** for privacy. Sign-in pauses the session. The voice service may use the internet.
+
+**Settings** offers an opt-in native start after the opening greeting and an experimental screen-locked session. Start a session while unlocked. It requires on-device recognition. Android 13+ uses a foreground microphone service with a stop notification. iOS requests background audio. Interruptions and OS restrictions can end the session. Locked requests are limited to simple local questions such as time, date and a joke. Browsers pause in the background. Powered-off phones cannot listen. Walking, camera and fall checks require the foreground.
+
+The 18 speech locales, greeting strings, common actions and sample replies come from the original web packs. Recognition and synthesis depend on installed voices. Detailed flows and many screens are in English. Regenerate the bundled data with `node scripts/voice-packs.cjs` in a full checkout.
+
+Built-in commands and short exchanges work without an account. Open-ended chat is optional. Compatible browsers can use an already installed language model. Compatible native builds offer a verified 491 MB download of [Qwen2.5 0.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) via llama.rn. It needs a 64-bit runtime and, on iOS, compatible Metal support. Check memory and latency on the target phone. The model receives only the new question and the previous opted-in exchange. Generated answers can be wrong. They cannot execute commands.
+
+## Accounts and links
+
+See [account setup](docs/sign-in.md) for Google, email links, passwords and additional approved providers. Cloud login is disabled until Supabase and the provider callbacks are configured. A site can link directly to the hosted /chat, /read, /navi-bi or /account path. Use the exact trusted deployment origin. A website cannot hand VICA someone’s password or initiate a voice session by passing URL parameters.
+
+## Build and check
+
+Use Node.js 22.13 or later and npm. Run these commands in frontend, or in the extracted source folder.
 
 ```sh
 npm ci
-npm start
+npm run typecheck
+npm run lint
+npm test
+npm run preview
+npm run export:native
 ```
 
-A matching Expo Go client can exercise a subset of the app. Use an internal build for speech recognition and a physical phone for final permissions, sensors and notification checks. With Android Studio or Xcode installed, use `npx expo run:android` or `npx expo run:ios`. iOS builds on a local computer require macOS.
+The native chat dependency downloads its runtime during installation. For web-only work, use `RNLLAMA_SKIP_POSTINSTALL=1 npm ci` if the native downloads are unavailable. The browser export in dist/web and dist/vercel.json forms a separate preview. Serve it over HTTPS with unknown page paths rewritten to index.html. The service worker caches only the static shell. Voice recognition, routing and initial OCR language downloads may require connectivity.
 
-## Build for review
-
-The proposed package and bundle identifier is `com.feadole.navivica`. Confirm it against the owner’s store accounts before distributing. No credentials or signing keys are included. Use a signed-in Expo account and the intended project when building with EAS. An iOS device build needs Apple signing credentials and registered devices.
+Use a custom native build for speech recognition, OCR, lock-screen sessions, alarms and inference. Expo Go lacks the required modules. Run `npx expo run:android` with the Android SDK or `npx expo run:ios` on a Mac with Xcode. For an authorized Expo project with signing configured, use the internal build profiles.
 
 ```sh
 npx eas-cli build --platform android --profile preview
@@ -29,30 +51,14 @@ npx eas-cli build --platform ios --profile preview
 npx eas-cli build --platform ios --profile simulator
 ```
 
-The preview profile produces an Android APK or an internally distributed iOS build. The simulator profile targets the iOS Simulator. `npm run export:native` produces Hermes bundles and assets only. These files need a matching native runtime.
+Confirm the proposed identifier `com.feadole.navivica` against the intended accounts. Source and Hermes exports contain no signing keys and cannot be installed by themselves.
 
-## Checks and browser preview
+## Data and limitations
 
-```sh
-npm run typecheck
-npm run lint
-npm test
-npm run preview
-```
+- Contact details, settings, home, medicines and manual records use per-profile local storage. Records are accessible to someone using that phone profile. Authentication tokens use native SecureStore or the browser's origin storage. The last 80 chat entries stay in memory until cleared, a profile change or restart. Reader text and images stay outside the thread unless typed as messages. Device speech services may process spoken material remotely.
+- Camera OCR runs with Apple Vision or Android ML Kit in native builds and Tesseract.js on the web. Test script coverage on each device. A photo used for OCR stays on the device. Scene analysis is a separate action.
+- If configured, a trusted HTTPS origin in EXPO_PUBLIC_BACKEND_URL handles confirmed scene uploads and unmatched requests when local AI is off. Check authentication, data retention and consent before enabling the server. This review ships without a cloud AI connection.
+- Photon receives submitted place names and an approximate center when used. The OpenStreetMap.de walking service receives route endpoints. External map apps receive the selected destination or route. The [OpenStreetMap](https://www.openstreetmap.org/copyright) demo services are for low-volume review. Live guidance runs only with the route visible. GPS cannot guarantee safe crossings or obstacle clearance.
+- Notifications depend on device settings. Alerts created by a previous profile may still fire. The family view summarizes this device. The wearable demonstration uses simulated values. Motion checks can miss a fall or raise a false alarm. The app cannot provide clinical monitoring or emergency dispatch.
 
-The tests use fixture data for walking routes, map links, command parsing and recovery from bad responses. The preview command prepares the Expo web export in dist/web with a dedicated dist/vercel.json. Serve dist/web over HTTPS with unknown paths rewritten to index.html. The browser preview can be added to a phone’s home screen. The app shell and local tools can work offline after the first successful load. Web dictation and camera access depend on browser support. Native reminders, motion and flashlight controls need a device build.
-
-## What stays on the device
-
-- Preferences, the saved home address, medicines, contacts and manual readings use local AsyncStorage. Data is accessible to someone using the same device profile. There is no cloud backup feature or remote family monitoring. Android system app backup is disabled. Avoid real medical data in a review build.
-- A spoken request goes through the phone or browser speech service, which may use a network connection. Edit the transcript and tap Send. A request can open a tool. Calling, sharing a location and marking a medicine taken each require a separate tap.
-- To search for a route, Photon receives submitted place names and an approximate search center when available. The OpenStreetMap.de walking service receives both coordinates. Map handoff passes the selected locations to the selected map provider. Route requests stay out of the app’s URLs and persistent preferences. Use public routing services for low-volume review only. See [OpenStreetMap attribution](https://www.openstreetmap.org/copyright).
-- The camera can magnify text locally. Optional remote photo analysis and fallback chat require `EXPO_PUBLIC_BACKEND_URL` in .env.local pointing to a trusted HTTPS backend origin without the /api suffix. Restart Expo after changing it. Never include secret keys in the app. A requested photo analysis sends a still image to the server. An unmatched chat request can send the message there. The server may pass these inputs to Gemini.
-
-## Safety and device checks
-
-- Walking directions are a route preview. They cannot account for current obstacles, crossings or accessible entrances. Confirm the route and use your usual mobility aids.
-- Reminder delivery depends on device permissions and operating system settings. New lock-screen reminders use generic wording. Previously scheduled reminders may keep older wording until recreated. Check delivery, cold start, snooze and dismissal on both platforms.
-- The wearable demo uses simulated values separate from the health log. Older records with unknown origins stay stored but are excluded from manual readings. The family view summarizes this device only.
-- Optional motion check-ins use a foreground accelerometer. They may miss falls and can trigger by mistake. Check-ins and health alerts never automatically call or message anyone. The app is a prototype and cannot diagnose illness or provide emergency monitoring.
-- Test microphone denial and cancellation, GPS denial, offline startup, camera stop on backgrounding, text scaling, VoiceOver and TalkBack. Never place a test emergency call. In an emergency, use the local emergency number.
+Before any field pilot, test VoiceOver and TalkBack, text scaling, denial and revocation of permissions, incoming calls, battery saver, screen lock, sensor and GPS loss, camera shutdown, notification delivery, account changes and loss of connectivity on real phones. Never make a test call to emergency services.

@@ -1,135 +1,62 @@
-import { useCallback, useRef, useState } from "react";
-import { AppState, Keyboard, Platform } from "react-native";
-import { useFocusEffect } from "expo-router";
-import type { ExpoSpeechRecognitionErrorCode } from "expo-speech-recognition";
+import { Platform } from "react-native";
 import { recognizer } from "./recognizer";
-import { speechLanguage, stop } from "./speech";
+import { speechLanguage } from "./speech";
 
-type Phase = "idle" | "starting" | "listening" | "finishing";
-type Session = {
-  subscriptions: { remove(): void }[];
-  timer?: ReturnType<typeof setTimeout>;
-  started: boolean;
-  text: string;
+export function available() {
+  try { return recognizer?.isRecognitionAvailable() ?? false; }
+  catch { return false; }
+}
+
+export async function allowSpeech() {
+  if (!recognizer || !available()) return false;
+  return Platform.OS === "web" || (await recognizer.requestPermissionsAsync()).granted;
+}
+
+type Observer = {
+  ready: () => void;
+  partial: (text: string) => void;
+  final: (text: string) => void;
+  error: (reason: string) => void;
 };
 
-function errorMessage(code: ExpoSpeechRecognitionErrorCode) {
-  switch (code) {
-    case "not-allowed":
-      return "Allow microphone and speech access in Settings, or type below.";
-    case "speech-timeout":
-    case "no-speech":
-      return "I didn’t catch that. Try again or type below.";
-    case "network":
-      return "The speech service needs a connection. You can still type.";
-    case "language-not-supported":
-      return "Voice input is unavailable for this language. Try typing instead.";
-    default:
-      return "Voice input couldn’t start. Try again or type below.";
-  }
-}
-
-function supported() {
-  try {
-    return recognizer?.isRecognitionAvailable() ?? false;
-  } catch {
-    return false;
-  }
-}
-
-/** Capture one utterance for review. Only the Send button can run a transcript. */
-export function useDictation(onText: (text: string) => void) {
-  const [available] = useState(supported);
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [preview, setPreview] = useState("");
-  const [notice, setNotice] = useState("");
-  const current = useRef<Session | null>(null);
-
-  const close = useCallback((session: Session, abort: boolean) => {
-    if (current.current !== session) return false;
-    current.current = null;
-    clearTimeout(session.timer);
-    session.subscriptions.forEach((s) => s.remove());
-    if (session.started && abort) {
-      try { recognizer?.abort(); } catch { /* The system already stopped recording. */ }
-    }
-    setPhase("idle");
-    setPreview("");
+// One active recognizer. A disposed turn can never submit its last partial
+// transcript, even if the OS delivers a late result after an interruption.
+export function listen(observer: Observer, localOnly = false) {
+  const engine = recognizer;
+  if (!engine) throw new Error("Speech unavailable");
+  let alive = true;
+  let timer: ReturnType<typeof setTimeout>;
+  const hooks: {remove():void}[] = [];
+  function close(abort = true) {
+    if (!alive) return false;
+    alive = false;
+    clearTimeout(timer);
+    hooks.forEach(h => h.remove());
+    if (abort) { try { engine?.abort(); } catch {} }
     return true;
-  }, []);
-
-  const cancel = useCallback(() => {
-    if (current.current) close(current.current, true);
-  }, [close]);
-
-  useFocusEffect(useCallback(() => {
-    const sub = AppState.addEventListener("change", (status) => {
-      // The iOS permission sheet itself makes the app temporarily inactive.
-      if (status === "background" || (status === "inactive" && current.current?.started)) cancel();
+  }
+  function fail(reason:string) {
+    if (close()) observer.error(reason);
+  }
+  try {
+    hooks.push(engine.addListener("start", () => { if (alive) observer.ready(); }));
+    hooks.push(engine.addListener("result", e => {
+      if (!alive) return;
+      const text = e.results[0]?.transcript.trim();
+      if (!text) return;
+      if (e.isFinal) { if (close()) observer.final(text); }
+      else observer.partial(text);
+    }));
+    hooks.push(engine.addListener("error", ({error}) => fail(error)));
+    hooks.push(engine.addListener("end", () => {
+      if (close(false)) observer.error("no-speech");
+    }));
+    timer = setTimeout(() => fail("speech-timeout"), 55000);
+    engine.start({
+      lang: speechLanguage(), interimResults: true, continuous: false,
+      requiresOnDeviceRecognition: localOnly,
+      contextualStrings: ["NAVI-VICA", "VICA", "Navi B", "NAVI-BI"],
     });
-    return () => { sub.remove(); cancel(); };
-  }, [cancel]));
-
-  async function start() {
-    if (!recognizer || !available || current.current) return;
-    Keyboard.dismiss();
-    stop();
-    setNotice("");
-    setPhase("starting");
-    const session: Session = { subscriptions: [], started: false, text: "" };
-    current.current = session;
-    function fail(code: ExpoSpeechRecognitionErrorCode) {
-      if (close(session, true)) setNotice(errorMessage(code));
-    }
-    function complete() {
-      if (!close(session, false)) return;
-      if (session.text) {
-        onText(session.text);
-        setNotice("Check your words below, then tap Send.");
-      } else {
-        setNotice(errorMessage("no-speech"));
-      }
-    }
-    try {
-      // Browsers ask for permission when start() is called after a user gesture.
-      if (Platform.OS !== "web") {
-        const { granted } = await recognizer.requestPermissionsAsync();
-        if (current.current !== session) return;
-        if (!granted) return fail("not-allowed");
-      }
-      session.subscriptions.push(
-        recognizer.addListener("start", () => {
-          if (current.current === session) setPhase("listening");
-        }),
-        recognizer.addListener("result", ({ results }) => {
-          if (current.current !== session) return;
-          const text = results[0]?.transcript.trim();
-          if (text) {
-            session.text = text;
-            setPreview(text);
-          }
-        }),
-        recognizer.addListener("error", ({ error }) => fail(error)),
-        recognizer.addListener("end", complete),
-      );
-      session.started = true;
-      session.timer = setTimeout(() => fail("speech-timeout"), 45000);
-      recognizer.start({ lang: speechLanguage(), interimResults: true, continuous: false });
-    } catch {
-      fail("unknown");
-    }
-  }
-
-  function finish() {
-    const session = current.current;
-    if (!session?.started) return;
-    setPhase("finishing");
-    clearTimeout(session.timer);
-    session.timer = setTimeout(() => {
-      if (close(session, true)) setNotice(errorMessage("speech-timeout"));
-    }, 5000);
-    try { recognizer?.stop(); } catch { cancel(); setNotice(errorMessage("unknown")); }
-  }
-
-  return { available, phase, preview, notice, start, finish, cancel, clearNotice: () => setNotice("") };
+  } catch (e) { close(); throw e; }
+  return () => { close(); };
 }

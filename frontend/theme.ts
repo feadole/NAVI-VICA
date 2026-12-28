@@ -1,15 +1,13 @@
-/* Shared mobile palette. Existing semantic tokens are also used by the
-   reminder and SOS screens, which keep their own distinct action colors. */
-
 export const colors = {
-  bg: "#F6F7FC", card: "#FFFFFF", cardBorder: "#E5E8F2", fieldBorder: "#CDD3E4",
-  ink: "#172040", muted: "#525E7C", faint: "#69738B",
-  terra: "#4945D9", terraDeep: "#3432B7", terraSoft: "#E4E6FF", terraFaintBg: "#EDEEFF",
-  green: "#007566", greenDeep: "#046159", greenSoft: "#D6F6EF",
-  red: "#B62041", redSoft: "#FFE1E7", redFaint: "#FFF0F3",
-  purple: "#7138BB", purpleSoft: "#F1E6FF", purpleFaint: "#F6F0FE",
-  amber: "#99510B", amberDeep: "#79410D", amberSoft: "#FFEDD4",
-  white: "#FFFFFF", lockBg: "#151B3B",
+  bg: "#0B1120", card: "#141F33", cardBorder: "#293955", fieldBorder: "#465978",
+  ink: "#F5F9FF", muted: "#BAC9E1", faint: "#A4B6D0",
+  cyan: "#4BE8FE", rose: "#FF91A9", mint: "#6BF2BE",
+  terra: "#096985", terraDeep: "#60E6F9", terraSoft: "#173C50", terraFaintBg: "#102F41",
+  green: "#087062", greenDeep: "#70EBC7", greenSoft: "#103932",
+  red: "#BE2148", redSoft: "#472237", redFaint: "#301929",
+  purple: "#CEA5FF", purpleSoft: "#34264D", purpleFaint: "#271D38",
+  amber: "#FFCA72", amberDeep: "#FFDC99", amberSoft: "#392F23",
+  white: "#FFFFFF", lockBg: "#0B1120",
 };
 
 export const font = {

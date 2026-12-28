@@ -10,21 +10,32 @@ import Svg, { Circle, Path } from "react-native-svg";
 import * as Location from "expo-location";
 import { colors, font, radius, space, type } from "../theme";
 import { ScreenHeader } from "../components/ui";
-import { isPlaceSearch, mapLink, takeDestination, prepareWalk, type MapsProvider } from "../lib/directions";
+import {
+  isPlaceSearch, mapLink, takeNavigationRequest, prepareWalk, requestedDestination, requestedTransit,
+  supportsTransit, type MapMode, type MapsProvider,
+} from "../lib/directions";
 import { getState, setState } from "../lib/store";
 import { speak } from "../lib/speech";
+import { useGuidanceCommands } from "../lib/guidanceSession";
 
 const providers: MapsProvider[] = Platform.OS === "ios"
   ? ["Apple Maps", "Google Maps", "Yandex"]
   : ["Google Maps", "Yandex"];
 
+function transitPrompt(destination: string, provider: MapsProvider) {
+  if (!destination.trim() || isPlaceSearch(destination)) {
+    return "For transit, say destination followed by a specific place or street address.";
+  }
+  return "For transit to " + destination + ", say open " + provider + " to share the destination. Check routes and service there.";
+}
+
 const shortcuts = [
-  { title: "Home", icon: "home", fg: colors.terra, bg: colors.terraSoft, query: "home" },
-  { title: "Pharmacy", icon: "medkit", fg: "#087457", bg: "#D9F6EB", query: "Pharmacy near me" },
-  { title: "Bus stop", icon: "bus", fg: "#99510B", bg: "#FFF0CE", query: "Bus stop near me" },
-  { title: "Groceries", icon: "cart", fg: "#7A3EC6", bg: "#F1E7FF", query: "Grocery store near me" },
-  { title: "Park", icon: "leaf", fg: "#37691B", bg: "#E6F5D6", query: "Park near me" },
-  { title: "Hospital", icon: "business", fg: colors.red, bg: colors.redFaint, query: "Hospital near me" },
+  { title: "Home", icon: "home", fg: colors.terraDeep, bg: colors.terraSoft, query: "home" },
+  { title: "Pharmacy", icon: "medkit", fg: colors.greenDeep, bg: colors.greenSoft, query: "Pharmacy near me" },
+  { title: "Bus stop", icon: "bus", fg: colors.amber, bg: colors.amberSoft, query: "Bus stop near me" },
+  { title: "Groceries", icon: "cart", fg: colors.purple, bg: colors.purpleSoft, query: "Grocery store near me" },
+  { title: "Park", icon: "leaf", fg: "#B0E18A", bg: "#293F2A", query: "Park near me" },
+  { title: "Hospital", icon: "business", fg: colors.rose, bg: colors.redFaint, query: "Hospital near me" },
 ] as const;
 
 const isHome = (s: string) => /^(?:my )?home[.!?]?$/i.test(s.trim());
@@ -100,7 +111,7 @@ function ShareLocation() {
         onPress={busy ? () => { request.current++; setBusy(false); } : share}
         style={({ pressed }) => [styles.share, pressed && styles.pressed]}
       >
-        {busy ? <ActivityIndicator color={colors.terra} /> : <Ionicons name="share-social-outline" size={24} color={colors.terra} />}
+        {busy ? <ActivityIndicator color={colors.terraDeep} /> : <Ionicons name="share-social-outline" size={24} color={colors.terraDeep} />}
         <View style={{ flex: 1 }}>
           <Text style={type.bodyBold}>{busy ? "Finding your location…" : "Share my location"}</Text>
           <Text style={type.sub}>{busy ? "Tap to cancel" : "Choose who gets a one-time map pin."}</Text>
@@ -118,6 +129,8 @@ export default function NavigateScreen() {
   const [dest, setDest] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const [mode, setMode] = useState<MapMode>("walking");
+  const transit = mode === "transit";
   const [provider, setProvider] = useState<MapsProvider>(providers[0]);
   const [message, setMessage] = useState("");
   const [opening, setOpening] = useState(false);
@@ -125,17 +138,23 @@ export default function NavigateScreen() {
   const scroll = useRef<ScrollView>(null);
 
   useFocusEffect(useCallback(() => {
-    const destination = takeDestination();
-    if (destination === null) return;
+    const request = takeNavigationRequest();
+    if (!request) return;
+    const { destination, mode } = request;
+    setMode(mode);
+    setProvider(providers[0]);
     const address = getState().profile.homeAddress ?? "";
     setDest(isHome(destination) ? address : destination.trim());
     setEditing(isHome(destination) && !address);
     setDraft(address);
+    if (isHome(destination) && !address) speak("Home is not saved. Say home address followed by your full address.");
+    else if (mode === "transit") speak(transitPrompt(destination, providers[0]));
     setMessage("");
     scroll.current?.scrollTo({ y: 0 });
   }, []));
 
   function editHome() {
+    speak("Say home address followed by a full address, then say save home to confirm.");
     setDraft(home);
     setEditing(true);
     setMessage("");
@@ -145,6 +164,7 @@ export default function NavigateScreen() {
   function saveHome(value: string | null) {
     const address = value?.trim() ?? "";
     if (value !== null && (!address || isHome(address) || isPlaceSearch(address))) {
+      speak("Enter a specific address, including your town or city.");
       setMessage("Enter a specific address, including your town or city.");
       return;
     }
@@ -154,7 +174,19 @@ export default function NavigateScreen() {
     setEditing(false);
     setMessage("");
     Keyboard.dismiss();
-    speak(address ? "Home saved on this phone." : "Home removed.");
+    speak(address ? "Home saved on this phone." + (transit ? " " + transitPrompt("home", provider) : "") : "Home removed.");
+  }
+
+  function selectMode(next: MapMode, value = dest) {
+    const maps = next === "transit" && !supportsTransit(provider) ? providers[0] : provider;
+    setProvider(maps);
+    setMode(next);
+    setMessage("");
+    Keyboard.dismiss();
+    if (isHome(value) && !home) return editHome();
+    setDest(isHome(value) ? home : value);
+    speak(next === "transit" ? transitPrompt(value === home && home ? "home" : value, maps)
+      : "Walking selected. Say plan a walk.");
   }
 
   const search = isPlaceSearch(dest);
@@ -163,10 +195,20 @@ export default function NavigateScreen() {
     if (isHome(dest)) {
       if (!home) return editHome();
       setDest(home);
+      speak(transit && !preview ? transitPrompt("home", provider) : "Home selected. Say plan a walk.");
       setMessage("");
       return;
     }
+    if (transit && !preview && (!dest.trim() || search)) {
+      const prompt = transitPrompt(dest, provider);
+      speak(prompt);
+      setMessage(prompt);
+      field.current?.focus();
+      scroll.current?.scrollTo({ y: 0 });
+      return;
+    }
     if (!dest.trim()) {
+      speak("Say destination followed by a place, or choose a shortcut.");
       field.current?.focus();
       setMessage("Enter a destination or choose a shortcut below.");
       scroll.current?.scrollTo({ y: 0 });
@@ -174,6 +216,7 @@ export default function NavigateScreen() {
     }
     Keyboard.dismiss();
     if (preview) {
+      setMode("walking");
       prepareWalk(dest.trim(), provider);
       router.push("/walk");
       return;
@@ -181,8 +224,10 @@ export default function NavigateScreen() {
     setOpening(true);
     setMessage("");
     try {
-      await Linking.openURL(mapLink(provider, dest));
+      if (transit) speak("Opening " + provider + " for transit directions.");
+      await Linking.openURL(mapLink(provider, dest, mode));
     } catch {
+      speak("Couldn’t open the map. Choose another map or check your internet connection.");
       setMessage(`Couldn’t open ${provider}. Choose another map or check your internet connection.`);
       scroll.current?.scrollTo({ y: 0 });
     } finally {
@@ -190,8 +235,63 @@ export default function NavigateScreen() {
     }
   }
 
+  function selectDestination(value: string, title?: string) {
+    if (isHome(value) && !home) return editHome();
+    setDest(isHome(value) ? home : value);
+    setMessage("");
+    Keyboard.dismiss();
+    speak(transit ? transitPrompt(title || value, provider) : (title || value) + " selected. Say plan a walk or transit.");
+  }
+
+  useGuidanceCommands(text => {
+    if (editing) {
+      const address = text.match(/^(?:my )?(?:home )?address(?: is)? (.+)$/i);
+      if (address) {
+        setDraft(address[1]);
+        speak("Address entered. Say save home to confirm or cancel to discard.");
+      } else if (/^save home$/i.test(text)) saveHome(draft);
+      else if (/^(?:cancel|go back)$/i.test(text)) { setEditing(false); setMessage(""); speak("Edit cancelled."); }
+      else return false;
+      return true;
+    }
+    const requested = requestedTransit(text);
+    if (requested !== null) { selectMode("transit", requested || dest); return true; }
+    if (/^(?:walk|walking|walking mode|on foot)$/i.test(text)) { selectMode("walking"); return true; }
+    if (transit) {
+      if (text.toLowerCase() === "open " + provider.toLowerCase()) {
+        void openMaps();
+        return true;
+      }
+      if (/^(?:use|open) (?:apple maps|google maps|yandex(?: maps)?)$/i.test(text)) {
+        const choice = providers.find(p => text.toLowerCase().endsWith(p.toLowerCase()) && supportsTransit(p));
+        if (choice) setProvider(choice);
+        speak((choice ? "" : "That map is unavailable for transit here. ") + transitPrompt(dest === home && home ? "home" : dest, choice ?? provider));
+        return true;
+      }
+      if (/^(?:repeat|where to|what can i say|plan (?:a )?route|open maps|start navigation)$/i.test(text)) {
+        speak(transitPrompt(dest === home && home ? "home" : dest, provider));
+        return true;
+      }
+    }
+    if (/^(?:plan (?:a |my |the )?(?:walk|route)|preview (?:the )?(?:walk|route)|start (?:navigation|guidance))$/i.test(text)) {
+      void openMaps(true);
+      return true;
+    }
+    if (/^(?:set|edit|change) (?:my )?home(?: address)?$/i.test(text)) { editHome(); return true; }
+    if (/^(?:repeat|where to|what can i say)$/i.test(text)) {
+      speak(dest ? "Say plan a walk, or say destination followed by another place." : "Say destination followed by a place, or say pharmacy, bus stop, park, groceries or hospital.");
+      return true;
+    }
+    const shortcut = shortcuts.find(item => item.query !== "home" && text.toLowerCase() === item.title.toLowerCase());
+    const value = text.match(/^(?:(?:set |change )?(?:my )?destination(?: is| to)?|i want to go to) (.+)$/i)?.[1]
+      || shortcut?.query || requestedDestination(text);
+    if (!value) return false;
+    selectDestination(value, shortcut?.title);
+    return true;
+  });
+
   const action = opening ? "Opening…" : isHome(dest) ? (home ? "Show home address" : "Set home address")
-    : search ? "Find places" : "Walking directions";
+    : transit ? "Open " + provider : search ? "Find places" : "Walking directions";
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
@@ -202,7 +302,7 @@ export default function NavigateScreen() {
             <RouteArt />
             <Text style={styles.heading}>{editing ? "Home" : "Where to?"}</Text>
             <View style={styles.field}>
-              <Ionicons name={editing ? "home-outline" : "location-outline"} color={colors.terra} size={24} />
+              <Ionicons name={editing ? "home-outline" : "location-outline"} color={colors.terraDeep} size={24} />
               <TextInput
                 ref={field}
                 accessibilityLabel={editing ? "Home address" : "Destination"}
@@ -210,7 +310,7 @@ export default function NavigateScreen() {
                 placeholderTextColor={colors.muted}
                 value={editing ? draft : dest}
                 onChangeText={(text) => { setMessage(""); if (editing) setDraft(text); else setDest(text); }}
-                onSubmitEditing={() => editing ? saveHome(draft) : openMaps(true)}
+                onSubmitEditing={() => editing ? saveHome(draft) : transit ? selectMode("transit") : openMaps(true)}
                 autoCapitalize="words"
                 returnKeyType={editing ? "done" : "go"}
                 style={styles.input}
@@ -224,7 +324,8 @@ export default function NavigateScreen() {
             </View>
             <Text style={styles.caption}>
               {editing ? "Saved on this device. Anyone using this profile can see the address."
-                : "Preview your walk here or open a map app."}
+                : transit ? "Say “Open " + provider + "” to share a specific destination for transit directions."
+                : dest ? "Say “Plan a walk” or “Transit”." : "Try saying “Transit to Central Park”."}
             </Text>
           </View>
           {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
@@ -234,7 +335,7 @@ export default function NavigateScreen() {
                 <Text style={type.button}>Save home</Text>
               </Pressable>
               {!!home && <Pressable accessibilityRole="button" onPress={() => saveHome(null)} style={styles.link}>
-                <Text style={[type.bodyBold, { color: colors.red }]}>Remove saved home</Text>
+                <Text style={[type.bodyBold, { color: colors.rose }]}>Remove saved home</Text>
               </Pressable>}
               <Pressable accessibilityRole="button" onPress={() => { setEditing(false); setMessage(""); }} style={styles.link}>
                 <Text style={type.bodyBold}>Cancel</Text>
@@ -242,44 +343,54 @@ export default function NavigateScreen() {
             </>
           ) : (
             <>
-              <View style={styles.headingRow}>
-                <Text style={styles.section}>Quick places</Text>
-                {!!home && <Pressable accessibilityRole="button" onPress={editHome} style={styles.link}>
-                  <Text style={[type.bodyBold, { color: colors.terra }]}>Edit home</Text>
-                </Pressable>}
-              </View>
-              <View style={styles.grid}>
-                {shortcuts.map(({ title, query, icon, fg, bg }) => {
-                  const value = query === "home" ? home : query;
-                  const selected = !!value && (dest.trim().toLowerCase() === value.toLowerCase() ||
-                    (query !== "home" && dest.trim().toLowerCase() === title.toLowerCase()));
-                  return (
-                    <Pressable
-                      key={title} accessibilityRole="button" accessibilityState={{ selected }}
-                      accessibilityLabel={query === "home" && !home ? "Set home address" : title}
-                      onPress={() => {
-                        if (!value) return editHome();
-                        setDest(value); setMessage(""); Keyboard.dismiss(); speak(title);
-                      }}
-                      style={({ pressed }) => [styles.place, selected && styles.selected, pressed && styles.pressed]}
-                    >
-                      <View style={[styles.chip, { backgroundColor: bg }]}>
-                        <Ionicons name={icon} size={22} color={fg} />
-                      </View>
-                      <Text style={styles.placeLabel}>{title}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
-                onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-                <Ionicons name="footsteps" size={23} color={colors.white} />
-                <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
-                <Ionicons name="arrow-forward" color={colors.white} size={20} />
-              </Pressable>
-              <Text style={styles.section}>Open with</Text>
               <View style={styles.providers}>
-                {providers.map(name => (
+                {(["walking", "transit"] as const).map(item => (
+                  <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: mode === item }}
+                    onPress={() => selectMode(item)} style={[styles.provider, mode === item && styles.selected]}>
+                    <Text style={[styles.placeLabel, mode === item && { color: colors.terraDeep }]}>
+                      {item === "transit" ? "Transit" : "Walking"}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {!transit && <>
+                <View style={styles.headingRow}>
+                  <Text style={styles.section}>Quick places</Text>
+                  {!!home && <Pressable accessibilityRole="button" onPress={editHome} style={styles.link}>
+                    <Text style={[type.bodyBold, { color: colors.terraDeep }]}>Edit home</Text>
+                  </Pressable>}
+                </View>
+                <View style={styles.grid}>
+                  {shortcuts.map(({ title, query, icon, fg, bg }) => {
+                    const value = query === "home" ? home : query;
+                    const selected = !!value && (dest.trim().toLowerCase() === value.toLowerCase() ||
+                      (query !== "home" && dest.trim().toLowerCase() === title.toLowerCase()));
+                    return (
+                      <Pressable
+                        key={title} accessibilityRole="button" accessibilityState={{ selected }}
+                        accessibilityLabel={query === "home" && !home ? "Set home address" : title}
+                        onPress={() => selectDestination(query, title)}
+                        style={({ pressed }) => [styles.place, selected && styles.selected, pressed && styles.pressed]}
+                      >
+                        <View style={[styles.chip, { backgroundColor: bg }]}>
+                          <Ionicons name={icon} size={22} color={fg} />
+                        </View>
+                        <Text style={styles.placeLabel}>{title}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
+                  onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+                  <Ionicons name="footsteps" size={23} color={colors.white} />
+                  <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
+                  <Ionicons name="arrow-forward" color={colors.white} size={20} />
+                </Pressable>
+              </>}
+              <Text style={styles.section}>{transit ? "Transit directions" : "Open with"}</Text>
+              {transit && <Text style={type.body}>Enter a place name or address. Opening the map shares your destination. Check routes, times and accessibility in the map app.</Text>}
+              <View style={styles.providers}>
+                {providers.filter(name => !transit || supportsTransit(name)).map(name => (
                   <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected: provider === name }}
                     onPress={() => { setProvider(name); setMessage(""); }}
                     style={[styles.provider, name === provider && styles.selected]}>
@@ -289,7 +400,7 @@ export default function NavigateScreen() {
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={action} accessibilityState={{ busy: opening }} disabled={opening}
                 onPress={() => openMaps()} style={({ pressed }) => [styles.action, styles.external, pressed && styles.pressed]}>
-                <Ionicons name={search ? "search" : "walk"} size={23} color={colors.terraDeep} />
+                <Ionicons name={transit ? "bus" : search ? "search" : "walk"} size={23} color={colors.terraDeep} />
                 <Text style={[type.button, { flexShrink: 1, color: colors.terraDeep }]}>{action}</Text>
                 <Ionicons name="open-outline" color={colors.terraDeep} size={20} />
               </Pressable>
@@ -335,5 +446,5 @@ const styles = StyleSheet.create({
   share: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: radius.chip, backgroundColor: colors.card, padding: 15 },
   link: { alignItems: "center", justifyContent: "center", minHeight: 44 },
   pressed: { opacity: 0.75 },
-  error: { ...type.body, color: colors.red, paddingVertical: 6 },
+  error: { ...type.body, color: colors.rose, paddingVertical: 6 },
 });

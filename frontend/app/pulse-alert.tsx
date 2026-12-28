@@ -27,7 +27,7 @@ export default function PulseAlertScreen() {
       }}>
         <View style={{ alignItems: "center", gap: space.gapLg, marginBottom: 8 }}>
           <IconChip bg={colors.redSoft} size={112}>
-            {isBp ? <GaugeIcon size={56} color={colors.red} /> : <HeartPulseIcon size={56} color={colors.red} />}
+            {isBp ? <GaugeIcon size={56} color={colors.rose} /> : <HeartPulseIcon size={56} color={colors.rose} />}
           </IconChip>
           <Text accessibilityRole="header" style={{ ...type.h2, textAlign: "center" }}>Check your reading</Text>
           {value ? (

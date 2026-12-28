@@ -2,26 +2,29 @@
   "expo": {
     "name": "NAVI-VICA",
     "slug": "navi-vica",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "navi-vica",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Use the camera to magnify details or request a scene description.",
-        "NSMicrophoneUsageDescription": "Allow NAVI-VICA to hear a spoken request when you tap the microphone.",
-        "NSLocationWhenInUseUsageDescription": "Use your location to plan a walk or share a map pin when you choose.",
-        "NSMotionUsageDescription": "If you enable fall checks, VICA uses motion to ask if you need help."
+        "NSCameraUsageDescription": "Use the camera to read printed text, magnify details or request a scene description.",
+        "NSMicrophoneUsageDescription": "Allow VICA to hear your requests during a voice session. You can end the session at any time.",
+        "NSLocationWhenInUseUsageDescription": "Plan and follow a walk or share a pin when you choose.",
+        "NSMotionUsageDescription": "If you enable fall checks, VICA uses motion to ask if you need help.",
+        "UIBackgroundModes": [
+          "audio"
+        ]
       },
       "bundleIdentifier": "com.feadole.navivica"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#4945D9"
+        "backgroundColor": "#0B1120"
       },
       "edgeToEdgeEnabled": true,
       "permissions": [
@@ -55,35 +58,35 @@
           "image": "./assets/images/splash-image.png",
           "imageWidth": 110,
           "resizeMode": "contain",
-          "backgroundColor": "#F6F7FC"
+          "backgroundColor": "#0B1120"
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Use the camera to magnify details or request a scene description.",
-          "microphonePermission": "Allow NAVI-VICA to hear a spoken request when you tap the microphone."
+          "cameraPermission": "Use the camera to read printed text, magnify details or request a scene description.",
+          "microphonePermission": "Allow VICA to hear your requests during a voice session. You can end the session at any time."
         }
       ],
       [
         "expo-av",
         {
-          "microphonePermission": "Allow NAVI-VICA to hear a spoken request when you tap the microphone."
+          "microphonePermission": "Allow VICA to hear your requests during a voice session. You can end the session at any time."
         }
       ],
       [
         "expo-notifications",
         {
           "icon": "./assets/images/notification.png",
-          "color": "#4945D9"
+          "color": "#096985"
         }
       ],
       "expo-audio",
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow NAVI-VICA to hear a spoken request when you tap the microphone.",
-          "speechRecognitionPermission": "Convert your spoken request to text for review. Your phone may use an online speech service."
+          "microphonePermission": "Allow VICA to hear your requests during a voice session. You can end the session at any time.",
+          "speechRecognitionPermission": "Turn speech into requests for VICA until you stop listening. Your phone may use an online speech service."
         }
       ],
       [
@@ -97,6 +100,16 @@
         "expo-image-picker",
         {
           "photosPermission": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-build-properties",
+      [
+        "llama.rn",
+        {
+          "enableEntitlements": false,
+          "forceCxx20": true,
+          "enableOpenCLAndHexagon": false
         }
       ]
     ],

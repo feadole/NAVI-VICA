@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   directionsBetween, mapLink, queueDestination, requestedDestination,
-  takeDestination, prepareWalk, takeWalkRequest,
+  takeDestination, prepareWalk, takeWalkRequest, requestedTransit, takeNavigationRequest,
 } from "../lib/directions.ts";
 
 test("speech and typing preserve a destination, even when it contains an emergency number", () => {
@@ -45,4 +45,30 @@ test("map handoff includes both confirmed endpoints", () => {
     assert.ok(decoded.includes(from) && decoded.includes(to));
     assert.match(decoded, /dirflg=w|travelmode=walking|rtt=pd/);
   }
+});
+
+test("transit voice requests preserve destinations and do not turn bus stop searches into routes", () => {
+  assert.equal(requestedTransit("Transit"), "");
+  assert.equal(requestedTransit("Hey Vica, take me to Central Park by bus."), "Central Park");
+  assert.equal(requestedTransit("Show me public transport directions to 112 North Rd"), "112 North Rd");
+  assert.equal(requestedTransit("Train to King's Cross"), "King's Cross");
+  for (const phrase of ["Find a bus stop", "Walk me to Oxford", "Book a cab", "Open Google Maps"]) {
+    assert.equal(requestedTransit(phrase), null);
+  }
+  queueDestination("Central Park", "transit");
+  assert.deepEqual(takeNavigationRequest(), { destination: "Central Park", mode: "transit" });
+  assert.equal(takeNavigationRequest(), null);
+});
+
+test("transit shares only a named destination with a supported provider, excluding the user's location", () => {
+  const name = "Café & Library #3?origin=unwanted&mode=walking";
+  const google = new URL(mapLink("Google Maps", name, "transit"));
+  assert.equal(google.origin + google.pathname, "https://www.google.com/maps/dir/");
+  assert.deepEqual(Object.fromEntries(google.searchParams), { api: "1", destination: name, travelmode: "transit" });
+  const apple = new URL(mapLink("Apple Maps", name, "transit"));
+  assert.equal(apple.origin + apple.pathname, "https://maps.apple.com/directions");
+  assert.deepEqual(Object.fromEntries(apple.searchParams), { destination: name, mode: "transit" });
+  assert.throws(() => mapLink("Google Maps", "nearest pharmacy", "transit"));
+  assert.throws(() => mapLink("Apple Maps", "", "transit"));
+  assert.throws(() => mapLink("Yandex", "Central Park", "transit"));
 });

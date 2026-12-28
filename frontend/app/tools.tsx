@@ -7,26 +7,28 @@ import { Row, ScreenHeader } from "../components/ui";
 import { colors, space } from "../theme";
 
 const tools = [
+  ["Chat", "Speak or type in the same conversation", "chatbubble-ellipses", "/chat"],
+  ["Read text", "Scan a page or listen to pasted text", "book", "/read"],
+  ["Account", "Sign in or use VICA as a guest", "person-circle", "/account"],
+  ["Settings", "Voice, language and on-device chat", "settings", "/settings"],
+  ["NAVI-BI", "Try the companion’s face, captions and vibration", "happy", "/navi-bi"],
   ["Navigate", "Find a place or get walking directions", "navigate", "/navigate"],
   ["Look around", "Magnify details with the camera", "scan", "/detect"],
-  ["Talk to VICA", "Speak or review a request", "mic", "/listen"],
-  ["Chat", "Type a question or command", "chatbubble-ellipses", "/chat"],
   ["Medicines", "View reminders and mark doses", "medkit", "/meds"],
   ["My health", "Record pulse and blood pressure", "heart", "/health"],
   ["Family view", "Review the entries on this phone", "people", "/family"],
   ["Personalize", "Set a name and favorite tool", "person", "/setup"],
-  ["Settings", "Change voice, text and contacts", "settings", "/settings"],
   ["SOS", "Open emergency and contact options", "call", "/sos"],
 ] as const;
 
 export default function Tools() {
   return (
     <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-      <ScreenHeader title="All tools" onBack={() => router.back()} />
+      <ScreenHeader title="All tools" onBack={() => router.canGoBack()?router.back():router.replace("/home")} />
       <ScrollView contentContainerStyle={{ padding: space.screen, gap: 10 }}>
         {tools.map(([title, subtitle, icon, path]) => (
           <Row key={path} title={title} subtitle={subtitle}
-            icon={<Ionicons name={icon} size={22} color={path === "/sos" ? colors.red : colors.terra} />}
+            icon={<Ionicons name={icon} size={22} color={path === "/sos" ? colors.rose : colors.cyan} />}
             right={<View><Ionicons name="chevron-forward" color={colors.muted} size={18} /></View>}
             onPress={() => router.navigate(path)} />
         ))}

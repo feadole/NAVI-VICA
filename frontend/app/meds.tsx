@@ -7,9 +7,10 @@ import { router, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, font, radius, space, type } from "../theme";
 import { Card, IconChip, ScreenHeader, SectionLabel } from "../components/ui";
-import { Medicine, getState, setState, subscribe, uid, logEvent, refreshMedicines } from "../lib/store";
+import { Medicine, getState, setState, subscribe, uid, logEvent, refreshMedicines, captureProfile } from "../lib/store";
 import { scheduleMedicine, cancelMedicine, markTaken, checkReminders, ReminderStatus } from "../lib/alarms";
 import { speak } from "../lib/speech";
+import { registerMedicine } from "../lib/medicineVoice";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const time = (med: Medicine) => pad(med.hour) + ":" + pad(med.minute);
@@ -35,6 +36,7 @@ export default function MedsScreen() {
   const [minute, setMinute] = useState("00");
   const [status, setStatus] = useState<ReminderStatus>();
   const [busy, setBusy] = useState(false);
+  const [dictated, setDictated] = useState(false);
   const [removing, setRemoving] = useState<string>();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -76,7 +78,9 @@ export default function MedsScreen() {
     if (busy) return;
     Keyboard.dismiss();
     setBusy(true);
+    const current = captureProfile();
     const id = listOnly ? null : await scheduleMedicine(med);
+    if (!current()) return;
     const saved = { ...med, notificationId: id || med.notificationId };
     setState(s => ({
       medicines: isNew ? [...s.medicines, saved]
@@ -85,8 +89,10 @@ export default function MedsScreen() {
     if (isNew) {
       logEvent("med_added", med.name);
       setName("");
+      setDictated(false);
     }
     const result = await refresh();
+    if (!current()) return;
     setBusy(false);
     const prefix = isNew ? med.name + " saved. " : "";
     if (id && result.scheduled.has(id)) report(prefix + "Daily alert set for " + time(med) + ".");
@@ -94,22 +100,73 @@ export default function MedsScreen() {
     else report(prefix + (listOnly ? "No alert set." : "Couldn’t set the alert. Check notification permissions."));
   }
 
+  function validationError(text: string) {
+    setError(text);
+    if (dictated) speak(text);
+  }
+
   function addMedicine() {
     const trimmed = name.trim();
-    if (!trimmed) return setError("Enter a medicine name.");
+    if (!trimmed) return validationError("Enter a medicine name.");
+    if (trimmed.length > 100) return validationError("Shorten the medicine name to 100 characters.");
     if (!/^\d{1,2}$/.test(hour) || +hour > 23 || !/^\d{1,2}$/.test(minute) || +minute > 59) {
-      return setError("Enter an hour from 00 to 23 and minutes from 00 to 59.");
+      return validationError("Enter an hour from 00 to 23 and minutes from 00 to 59.");
     }
     if (meds.some(m => m.name.toLowerCase() === trimmed.toLowerCase() && m.hour === +hour && m.minute === +minute)) {
-      return setError("This medicine is already on your list at that time.");
+      return validationError("This medicine is already on your list at that time.");
     }
     setError("");
     void save({ id: uid(), name: trimmed, hour: +hour, minute: +minute, takenToday: false }, true);
   }
 
+  function cancelDraft() {
+    setName("");
+    setHour("08");
+    setMinute("00");
+    setDictated(false);
+    setError("");
+    report("Reminder cancelled. Nothing was saved.");
+  }
+
+  const handler = useRef<Parameters<typeof registerMedicine>[0] | null>(null);
+  handler.current = {
+    prefill(draft) {
+      if (busy) return speak("Please wait for the last change to finish.");
+      setName(draft.name);
+      setHour(pad(draft.hour));
+      setMinute(pad(draft.minute));
+      setDictated(true);
+      setError("");
+      setMessage("");
+      setRemoving(undefined);
+      requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false }));
+    },
+    command(action) {
+      if (!dictated) return false;
+      if (busy) speak("Please wait for the last change to finish.");
+      else if (action === "cancel") cancelDraft();
+      else if (!status) speak("Checking notifications. Please say save reminder again in a moment.");
+      else addMedicine();
+      return true;
+    },
+  };
+  useFocusEffect(useCallback(() => {
+    const current = captureProfile();
+    const unregister = registerMedicine({
+      prefill: draft => { if (current()) handler.current?.prefill(draft); },
+      command: action => current() && !!handler.current?.command(action),
+    });
+    return () => {
+      unregister();
+      setDictated(false);
+    };
+  }, []));
+
   async function remove(med: Medicine) {
     setBusy(true);
+    const current = captureProfile();
     const cancelled = await cancelMedicine(med);
+    if (!current()) return;
     setBusy(false);
     setRemoving(undefined);
     if (!cancelled) {
@@ -166,7 +223,7 @@ export default function MedsScreen() {
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + med.name}
                   disabled={busy} onPress={() => setRemoving(med.id)} style={styles.iconButton}>
-                  <Ionicons name="trash-outline" size={22} color={colors.red} />
+                  <Ionicons name="trash-outline" size={22} color={colors.rose} />
                 </Pressable>
               </View>
               {removing === med.id ? (
@@ -174,7 +231,7 @@ export default function MedsScreen() {
                   <Text style={type.body}>Remove this medicine and its reminders?</Text>
                   <View style={styles.actions}>
                     <Action label="Cancel" disabled={busy} onPress={() => setRemoving(undefined)} />
-                    <Action label="Remove" color={colors.red} disabled={busy} onPress={() => remove(med)} />
+                    <Action label="Remove" color={colors.rose} disabled={busy} onPress={() => remove(med)} />
                   </View>
                 </>
               ) : (
@@ -202,7 +259,10 @@ export default function MedsScreen() {
         })}
 
         <Card style={styles.panel}>
-          <SectionLabel>Add a medicine</SectionLabel>
+          <SectionLabel>{dictated ? "Review your reminder" : "Add a medicine"}</SectionLabel>
+          {dictated && <Text accessibilityLiveRegion="polite" style={type.body}>
+            Check the name and daily time. Say “save reminder” or “cancel reminder”.
+          </Text>}
           <TextInput value={name} onChangeText={setName} placeholder="Medicine name"
             placeholderTextColor={colors.faint} accessibilityLabel="Medicine name"
             editable={!busy} maxLength={100} style={styles.field} />
@@ -216,9 +276,10 @@ export default function MedsScreen() {
                 value={minute} onChangeText={setMinute} editable={!busy} selectTextOnFocus style={[styles.clock, clockSize]} />
             </View>
           </View>
-          {error ? <Text accessibilityRole="alert" style={[type.body, { color: colors.red }]}>{error}</Text> : null}
+          {error ? <Text accessibilityRole="alert" style={[type.body, { color: colors.rose }]}>{error}</Text> : null}
           <Action label={busy ? "Please wait…" : listOnly ? "Save medicine" : "Save with alert"}
             disabled={busy || !status} onPress={addMedicine} />
+          {dictated && <Action label="Cancel reminder" color={colors.muted} disabled={busy} onPress={cancelDraft} />}
         </Card>
       </ScrollView>
     </SafeAreaView>

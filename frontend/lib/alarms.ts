@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { Medicine, getState, setState, logEvent, refreshMedicines } from "./store";
+import { Medicine, getState, setState, logEvent, refreshMedicines, captureProfile } from "./store";
 
 const CHANNEL = "medicine";
 const snoozeId = (id: string) => "snooze-" + id;
@@ -81,9 +81,10 @@ function content(medId: string) {
 }
 
 export async function scheduleMedicine(med: Medicine): Promise<string | null> {
-  if (!await requestAlarmPermission()) return null;
+  const current = captureProfile();
+  if (!await requestAlarmPermission() || !current()) return null;
   try {
-    return await Notifications.scheduleNotificationAsync({
+    const id = await Notifications.scheduleNotificationAsync({
       identifier: med.notificationId || "daily-" + med.id,
       content: content(med.id),
       trigger: {
@@ -91,6 +92,11 @@ export async function scheduleMedicine(med: Medicine): Promise<string | null> {
         channelId: CHANNEL, hour: med.hour, minute: med.minute,
       },
     });
+    if (!current()) {
+      if (!med.notificationId) await Notifications.cancelScheduledNotificationAsync(id);
+      return null;
+    }
+    return id;
   } catch {
     return null;
   }
@@ -108,7 +114,8 @@ export async function cancelMedicine(med: Medicine) {
 }
 
 export async function snooze(medId: string) {
-  if (await access() !== "granted" || !pending(medId)) return false;
+  const current = captureProfile();
+  if (await access() !== "granted" || !current() || !pending(medId)) return false;
   try {
     const id = await Notifications.scheduleNotificationAsync({
       identifier: snoozeId(medId), content: content(medId),
@@ -118,6 +125,10 @@ export async function snooze(medId: string) {
       },
     });
     if (!id) return false;
+    if (!current()) {
+      await Notifications.cancelScheduledNotificationAsync(id);
+      return false;
+    }
     logEvent("alarm_snoozed", medId);
     return true;
   } catch {

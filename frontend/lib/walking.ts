@@ -28,7 +28,7 @@ function point(coords: unknown): Point | null {
 async function request(url: string, signal: AbortSignal) {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (typeof navigator !== "undefined" && navigator.product === "ReactNative") {
-    headers["User-Agent"] = "NAVI-VICA/2.1 (https://github.com/feadole/NAVI-VICA)";
+    headers["User-Agent"] = "NAVI-VICA/2.2 (https://github.com/feadole/NAVI-VICA)";
   }
   const response = await fetch(url, { headers, signal });
   if (!response.ok) throw new Error("Map service unavailable. Try again later or open Maps.");
@@ -104,7 +104,7 @@ export async function getWalk(start: Point, end: Point, signal: AbortSignal): Pr
   // API path still calls the operation driving. Limit how far it snaps a pin.
   const coords = [start, end].map(p => p.lon.toFixed(6) + "," + p.lat.toFixed(6)).join(";");
   const result = await request("https://routing.openstreetmap.de/routed-foot/route/v1/driving/" + coords +
-    "?steps=true&geometries=geojson&overview=simplified&radiuses=100;100", signal);
+    "?steps=true&geometries=geojson&overview=full&radiuses=100;100", signal);
   const route = result?.routes?.[0];
   const geometry = route?.geometry?.coordinates;
   const maneuvers = route?.legs?.[0]?.steps;

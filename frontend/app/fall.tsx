@@ -27,7 +27,7 @@ export default function FallScreen() {
       }}>
         <View style={{ alignItems: "center", gap: space.gapLg, marginBottom: 10 }}>
           <IconChip size={120} bg={colors.redSoft}>
-            <BellIcon size={56} color={colors.red} />
+            <BellIcon size={56} color={colors.rose} />
           </IconChip>
           <Text style={type.label}>Motion check-in</Text>
           <Text accessibilityRole="header" style={{ ...type.big, textAlign: "center" }}>Are you okay?</Text>

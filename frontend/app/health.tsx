@@ -68,7 +68,7 @@ export default function HealthScreen() {
         <Card style={styles.card}>
           <View style={styles.row}>
             <IconChip bg={colors.redSoft} size={46}>
-              <HeartPulseIcon size={25} color={colors.red} />
+              <HeartPulseIcon size={25} color={colors.rose} />
             </IconChip>
             <View style={{ flex: 1 }}>
               <Text style={type.bodyBold}>Pulse</Text>
@@ -118,14 +118,14 @@ export default function HealthScreen() {
             <ReadingField label="Top" hint="Systolic blood pressure" value={sysIn} onChange={edit(setSysIn)} />
             <ReadingField label="Bottom" hint="Diastolic blood pressure" value={diaIn} onChange={edit(setDiaIn)} />
           </View>
-          {error ? <Text accessibilityRole="alert" style={[type.body, { color: colors.red }]}>{error}</Text> : null}
+          {error ? <Text accessibilityRole="alert" style={[type.body, { color: colors.rose }]}>{error}</Text> : null}
           <PillButton label="Save reading" height={54} icon={<PlusIcon size={20} color={colors.white} />}
             onPress={saveReading} />
-          {saved ? <Text accessibilityLiveRegion="polite" style={[type.bodyBold, { color: colors.green }]}>Reading added to your log.</Text> : null}
+          {saved ? <Text accessibilityLiveRegion="polite" style={[type.bodyBold, { color: colors.greenDeep }]}>Reading added to your log.</Text> : null}
         </Card>
 
         <Row title="Wearable demo" subtitle="Explore simulated readings"
-          icon={<BraceletIcon color={colors.terra} />} iconBg={colors.terraSoft}
+          icon={<BraceletIcon color={colors.terraDeep} />} iconBg={colors.terraSoft}
           onPress={() => router.push("/pair")} right={<ChevronRightIcon color={colors.muted} />} />
         <Text style={type.sub}>
           This log shows manual readings on this device. VICA cannot diagnose illness or monitor you between entries.

@@ -41,7 +41,7 @@ export default function FamilyScreen() {
           <Text style={type.body}>Review this phone’s entries together. Family members do not receive live updates or location data from this view.</Text>
         </Card>
         <SectionLabel style={{ marginTop: 8 }}>Latest entries</SectionLabel>
-        <Row icon={<HeartPulseIcon color={colors.red} />} iconBg={colors.redSoft}
+        <Row icon={<HeartPulseIcon color={colors.rose} />} iconBg={colors.redSoft}
           title={pulse == null ? "Pulse" : `Pulse · ${pulse} bpm`} subtitle={readingTime(pulseAt)}
           onPress={() => router.navigate("/health")} right={<ChevronRightIcon color={colors.muted} />} />
         <Row icon={<GaugeIcon color={colors.purple} />} iconBg={colors.purpleSoft}
@@ -51,7 +51,7 @@ export default function FamilyScreen() {
           title="Medicines today"
           subtitle={medicines.length ? `${taken} of ${medicines.length} marked taken` : "No medicines saved"}
           onPress={() => router.navigate("/meds")} right={<ChevronRightIcon color={colors.muted} />} />
-        <Row icon={<BellIcon color={colors.terra} />} iconBg={colors.terraSoft}
+        <Row icon={<BellIcon color={colors.terraDeep} />} iconBg={colors.terraSoft}
           title="Motion check-ins" subtitle={`${checks} recorded in the last 7 days. A jolt can trigger a check without a fall.`} />
         <Row icon={<PhoneIcon color={colors.green} />} iconBg={colors.greenSoft}
           title="Emergency contacts" subtitle={`${contacts.length} saved on this device`}

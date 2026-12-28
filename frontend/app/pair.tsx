@@ -25,7 +25,7 @@ export default function PairScreen() {
             height: 110, width: 110, borderRadius: 55, backgroundColor: colors.terraSoft,
             justifyContent: "center", alignItems: "center", borderWidth: 10, borderColor: colors.terraFaintBg,
           }}>
-            <example.Icon size={42} color={colors.terra} />
+            <example.Icon size={42} color={colors.terraDeep} />
           </View>
           <View accessible accessibilityLiveRegion="polite" style={{ alignItems: "center" }}>
             <Text style={type.body}>{example.label}</Text>
@@ -37,7 +37,7 @@ export default function PairScreen() {
           <Row key={title} title={title} icon={<Icon color={colors.purple} />} iconBg={colors.purpleSoft}
             subtitle={selected === index ? "Showing example" : "View example"}
             selected={selected === index} onPress={() => setSelected(index)}
-            right={selected === index ? <CheckIcon color={colors.terra} /> : undefined} />
+            right={selected === index ? <CheckIcon color={colors.terraDeep} /> : undefined} />
         ))}
         <PillButton label="My health" icon={<HeartPulseIcon color={colors.white} />}
           onPress={() => router.navigate("/health")} />

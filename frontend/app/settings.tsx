@@ -6,8 +6,11 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Accelerometer } from "expo-sensors";
 import { colors, font, space, type } from "../theme";
 import { Card, Row, SectionLabel, ScreenHeader, PillButton } from "../components/ui";
-import { getState, setState, subscribe, type Profile } from "../lib/store";
+import { captureProfile, getState, setState, subscribe, type Profile } from "../lib/store";
 import { speak } from "../lib/speech";
+import { endVoice } from "../lib/conversation";
+import { languages } from "../lib/languages";
+import { OfflineChat } from "../components/OfflineChat";
 
 function Choices<T extends string | number>({ items, value, select, title }: {
   items: [string, T][]; value: T; select: (v: T) => void; title: string;
@@ -29,11 +32,13 @@ function Choices<T extends string | number>({ items, value, select, title }: {
 export default function SettingsScreen() {
   const { profile, contacts } = useSyncExternalStore(subscribe, getState);
   const [removeId, setRemoveId] = useState("");
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const change = (patch: Partial<Profile>) => setState(s => ({ profile: { ...s.profile, ...patch } }));
   const next = <Ionicons name="chevron-forward" color={colors.muted} size={19} />;
 
   async function motion(enabled: boolean) {
+    const current = captureProfile();
     setError("");
     if (enabled) {
       try {
@@ -46,7 +51,7 @@ export default function SettingsScreen() {
         return;
       }
     }
-    change({ fallDetectionEnabled: enabled });
+    if (current()) change({ fallDetectionEnabled: enabled });
   }
 
   return (
@@ -55,7 +60,31 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <Row title={profile.name || "Personalize Home"} subtitle="Edit name and favorite tool"
           onPress={() => router.push("/setup")} right={next}
-          icon={<Ionicons name="person" size={22} color={colors.terra} />} />
+          icon={<Ionicons name="person" size={22} color={colors.terraDeep} />} />
+        <Row title="Account" subtitle="Sign in or switch profile" right={next} onPress={() => router.navigate("/account")} />
+        <Card style={styles.section}>
+          <SectionLabel>Voice sessions</SectionLabel>
+          <Text style={type.body}>Tap the microphone once. After each reply VICA listens again. After a pause, say “Hey VICA”. Say “stop listening” to finish.</Text>
+          <Text style={type.sub}>Your speech service may process audio online. Document text stays out of the chat. Open Account to enter sign-in details privately.</Text>
+          <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+            <Text style={[type.bodyBold,{flex:1}]}>Read typed replies aloud</Text>
+            <Switch accessibilityLabel="Read typed replies aloud" value={profile.voiceReplies !== false} onValueChange={voiceReplies=>change({voiceReplies})}/>
+          </View>
+          {Platform.OS !== "web" && <>
+            <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+              <Text style={[type.bodyBold,{flex:1}]}>Listen after the opening greeting</Text>
+              <Switch accessibilityLabel="Listen after the opening greeting" value={!!profile.listenOnLaunch}
+                onValueChange={listenOnLaunch=>change({listenOnLaunch})}/>
+            </View>
+            <Text style={type.sub}>When you launch the app on Home, VICA will announce that the mic is starting. You can use your phone’s voice assistant to open NAVI-VICA.</Text>
+            <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+              <Text style={[type.bodyBold,{flex:1}]}>Continue with screen locked</Text>
+              <Switch accessibilityLabel="Continue with screen locked" value={!!profile.allowLockScreen}
+                onValueChange={allowLockScreen=>{endVoice();change({allowLockScreen});}}/>
+            </View>
+            <Text style={type.sub}>Experimental. Start a new session while unlocked. Requires on-device recognition. While locked, say “Hey VICA” for the time or date. Background audio can be interrupted and uses battery. Say “stop listening” to end. A powered-off phone cannot listen.</Text>
+          </>}
+        </Card>
         <Card style={styles.section}>
           <SectionLabel>Home text size</SectionLabel>
           <Choices<number> title="Text size" value={profile.textScale}
@@ -69,13 +98,18 @@ export default function SettingsScreen() {
             items={[["Slower", .85], ["Normal", 1], ["Faster", 1.15]]}
             select={voiceRate => change({ voiceRate })} />
           <SectionLabel>Speech language</SectionLabel>
-          <Choices<string> title="Speech language" value={profile.language}
-            items={[["English", "en"], ["Русский", "ru"]]} select={language => change({ language })} />
-          <Text style={type.sub}>Changes the speech voice and dictation language. Menus and built-in commands are in English.</Text>
+          <Row title={languages[profile.language]?.label || "English"} subtitle="Change speech language"
+            onPress={()=>setPicking(!picking)} right={next}/>
+          {picking && Object.entries(languages).map(([code,pack])=>
+            <Row key={code} title={pack.label} selected={profile.language===code} onPress={()=>{
+              endVoice(); change({language:code}); setPicking(false); speak(pack.labels.yes[0],{force:true});
+            }}/>)}
+          <Text style={type.sub}>Recognition and speech depend on installed voices. The home shortcuts and common commands use your selected language. Some tools and replies are in English.</Text>
           <PillButton kind="soft" height={52} label="Hear a sample"
-            icon={<Ionicons name="volume-high" size={20} color={colors.terra} />}
-            onPress={() => speak(profile.language === "ru" ? "Привет! Чем я могу помочь?" : "Hello, I’m VICA. How can I help?")} />
+            icon={<Ionicons name="volume-high" size={20} color={colors.cyan} />}
+            onPress={() => speak(languages[profile.language]?.labels.yes[0] || "Hello, I’m VICA.",{force:true})} />
         </Card>
+        <OfflineChat />
         <Card style={styles.section}>
           <SectionLabel>My people</SectionLabel>
           {contacts.length === 0 && <Text style={type.body}>Add a trusted contact for quick calls or texts from SOS.</Text>}
@@ -88,7 +122,7 @@ export default function SettingsScreen() {
                 </View>
                 <Pressable accessibilityRole="button" accessibilityLabel={"Remove " + c.name}
                   onPress={() => setRemoveId(c.id)} style={{ padding: 11 }}>
-                  <Ionicons name="trash-outline" size={22} color={colors.red} />
+                  <Ionicons name="trash-outline" size={22} color={colors.rose} />
                 </Pressable>
               </View>
               {removeId === c.id && <>
@@ -103,9 +137,9 @@ export default function SettingsScreen() {
           <PillButton label="Open SOS contacts" height={52} kind="outline" onPress={() => router.push("/sos")} />
         </Card>
         <Row title="Family view" subtitle="Review information on this device" right={next}
-          icon={<Ionicons name="people" size={22} color={colors.terra} />} onPress={() => router.push("/family")} />
+          icon={<Ionicons name="people" size={22} color={colors.terraDeep} />} onPress={() => router.push("/family")} />
         <Row title="Wearable demo" subtitle="Explore simulated readings" right={next}
-          icon={<Ionicons name="watch" size={22} color={colors.terra} />} onPress={() => router.push("/pair")} />
+          icon={<Ionicons name="watch" size={22} color={colors.terraDeep} />} onPress={() => router.push("/pair")} />
         {Platform.OS !== "web" && <Card style={styles.section}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={[type.bodyBold, { flex: 1 }]}>Motion check-ins</Text>

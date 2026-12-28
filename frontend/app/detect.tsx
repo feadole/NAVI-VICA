@@ -11,22 +11,17 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, font, radius, space, type } from "../theme";
 import { Card, IconChip, PillButton, ScreenHeader } from "../components/ui";
 import { analyzeScene, backendConfigured } from "../lib/api";
-import { speak, stop } from "../lib/speech";
+import { speak } from "../lib/speech";
+import { getState, setState } from "../lib/store";
+import { registerCamera, careProfiles, describeObjects, isCareProfile, type CareProfile, type CameraCommand } from "../lib/cameraVoice";
 
 const web = Platform.OS === "web";
 const canDescribe = !web && backendConfigured();
 const unavailable = "Camera unavailable. Close other camera apps, check permissions and try again.";
-
-// The API can also return movement instructions. A single image cannot
-// establish a safe route, so give object locations within the frame only.
-function describeObjects(scene: Awaited<ReturnType<typeof analyzeScene>>) {
-  if (!scene?.detections) return "Scene analysis is unavailable. You can still use the magnifier.";
-  const labels = scene.detections.filter(d => d.confidence >= 0.5).slice(0, 6)
-    .map(d => `${d.class_name} in the ${d.position} of the image`);
-  return labels.length
-    ? "I may see " + labels.join(", ") + ". I can miss hazards."
-    : "I couldn't identify objects in that photo. There may still be obstacles.";
-}
+const readyHint = "Camera ready. Say zoom in, zoom out, or stop camera. Say read this to scan text.";
+const descriptionHint = canDescribe
+  ? "A description sends one photo and your care priority to the analysis server. Tap Send photo to describe if you agree. For printed text, say read this."
+  : "Photo descriptions need the mobile app and a connected analysis server. To scan printed text, say read this.";
 
 export default function DetectScreen() {
   const focused = useIsFocused();
@@ -36,10 +31,16 @@ export default function DetectScreen() {
   const [settings, setSettings] = useState(false);
   const [torch, setTorch] = useState(false);
   const [level, setLevel] = useState(0);
+  const [profile, setProfile] = useState<CareProfile>(() => {
+    const saved = getState().profile.careProfile;
+    return isCareProfile(saved) ? saved : "vision";
+  });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const live = phase === "live";
   const running = live || phase === "starting";
+  const cameraId = session.current;
+  const command = useRef<(action: CameraCommand) => void>(() => {});
 
   const close = useCallback((error = "") => {
     session.current++;
@@ -48,25 +49,28 @@ export default function DetectScreen() {
     setLevel(0);
     setBusy(false);
     setMessage(error);
-    stop();
-    if (error) speak(error);
+    if (error) speak(error, { force: true });
   }, []);
 
   useFocusEffect(useCallback(() => {
     setSettings(false);
+    const off = registerCamera(action => command.current(action));
     const sub = AppState.addEventListener("change", state => {
       if (state === "background") close();
     });
-    return () => { sub.remove(); close(); };
+    return () => { off(); sub.remove(); close(); };
   }, [close]));
 
   useEffect(() => {
     if (phase !== "starting") return;
-    const id = setTimeout(() => close(unavailable), 12000);
+    const id = setTimeout(() => {
+      if (cameraId === session.current) close(unavailable);
+    }, 12000);
     return () => clearTimeout(id);
-  }, [phase, close]);
+  }, [phase, close, cameraId]);
 
   async function start() {
+    if (AppState.currentState !== "active") return;
     const id = ++session.current;
     setPhase("asking");
     setMessage("");
@@ -85,6 +89,47 @@ export default function DetectScreen() {
     } catch { if (id === session.current) close(unavailable); }
   }
 
+  function feedback(text: string) {
+    setMessage(text);
+    speak(text, { force: true });
+  }
+
+  command.current = action => {
+    if (isCareProfile(action)) {
+      if (busy) return feedback("Please wait for the current photo, then choose a priority.");
+      setProfile(action);
+      setState(s => ({ profile: { ...s.profile, careProfile: action } }));
+      const selected = careProfiles[action];
+      const hint = canDescribe ? selected.detail : "Saved for photo descriptions on a connected mobile app.";
+      const line = selected.name + " priority. " + hint;
+      setMessage(line);
+      speak(line, { private: true, force: true });
+    } else if (action === "profiles") {
+      feedback("Say mobility mode, vision mode, cognitive mode, or health mode.");
+    } else if (action === "stop") {
+      close();
+      setSettings(false);
+      feedback("Camera off.");
+    } else if (action === "describe") {
+      feedback((canDescribe && !live ? "Say start camera first. " : "") + descriptionHint);
+    } else if (action === "start") {
+      if (phase === "off") void start();
+      else feedback(live ? readyHint : "Starting the camera.");
+    } else if (!live) {
+      feedback(phase === "off" ? "Say start camera first." : "The camera is starting.");
+    } else if (action === "in" || action === "out" || action === "reset") {
+      const zoom = action === "reset" ? 0 : Math.min(10, Math.max(0, level + (action === "in" ? 1 : -1)));
+      setLevel(zoom);
+      feedback("Zoom level " + zoom + " of 10.");
+    } else if (web) {
+      feedback("The flashlight needs the mobile app and a supported phone.");
+    } else {
+      const enabled = action === "toggle" ? !torch : action === "on";
+      setTorch(enabled);
+      feedback(enabled ? "Flashlight on if supported." : "Flashlight off.");
+    }
+  };
+
   async function describe() {
     if (!live || !camera.current || !canDescribe || busy) return;
     const id = session.current;
@@ -97,13 +142,13 @@ export default function DetectScreen() {
       if (id !== session.current) return;
       if (!photo?.base64) throw new Error("Missing image");
       const scene = await Promise.race([
-        analyzeScene(photo.base64, "general", 0.5),
+        analyzeScene(photo.base64, profile, 0.5),
         new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 20000); }),
       ]);
       if (id !== session.current) return;
-      const text = describeObjects(scene);
+      const text = describeObjects(scene, profile);
       setMessage(text);
-      speak(text);
+      speak(text, { private: true, force: true });
     } catch {
       if (id !== session.current) return;
       const error = "Couldn’t describe this photo. Try again in better light.";
@@ -125,14 +170,19 @@ export default function DetectScreen() {
               ref={camera} facing="back" autofocus="on" enableTorch={!web && torch}
               zoom={web ? 0 : level / 10}
               style={[StyleSheet.absoluteFill, web && { transform: [{ scale: 1 + level * 0.3 }] }]}
-              onCameraReady={() => setPhase(current => current === "starting" ? "live" : current)} onMountError={() => close(unavailable)}
+              onCameraReady={() => {
+                if (cameraId !== session.current || phase !== "starting") return;
+                setPhase("live");
+                feedback(readyHint);
+              }}
+              onMountError={() => { if (cameraId === session.current) close(unavailable); }}
             />
             {live ? (
               <View style={styles.overlay}>
                 <Text style={styles.badge}>Live</Text>
                 {!web && (
                   <Pressable accessibilityRole="switch" accessibilityLabel="Flashlight"
-                    accessibilityState={{ checked: torch }} onPress={() => setTorch(t => !t)}
+                    accessibilityState={{ checked: torch }} onPress={() => command.current("toggle")}
                     style={[styles.control, { backgroundColor: torch ? colors.amberSoft : colors.card }]}>
                     <Ionicons name={torch ? "flash" : "flash-off-outline"} color={colors.ink} size={24} />
                   </Pressable>
@@ -146,7 +196,8 @@ export default function DetectScreen() {
               <Ionicons name="scan-outline" size={40} color={colors.greenDeep} />
             </IconChip>
             <Text style={[type.h2, styles.light]}>Camera magnifier</Text>
-            <Text style={[type.body, styles.light]}>Bring small print and objects closer. Live zoom works on this device without uploading images.</Text>
+            <Text style={[type.body, styles.light]}>Say “Start camera”, then “Zoom in” or “Zoom out”. Live zoom keeps images on this device.</Text>
+            <Text style={[type.bodyBold, styles.link]}>Say “Read this” to scan text aloud.</Text>
           </View>
         )}
         {live && (
@@ -157,14 +208,14 @@ export default function DetectScreen() {
                 <React.Fragment key={step}>
                   {step === 1 && (
                     <Pressable accessibilityRole="button" accessibilityLabel={`Zoom level ${level} of 10. Reset zoom`}
-                      style={styles.reset} onPress={() => setLevel(0)}>
+                      style={styles.reset} onPress={() => command.current("reset")}>
                       <Text style={type.bodyBold}>Zoom · {level}/10</Text>
                       <Text style={styles.link}>Reset</Text>
                     </Pressable>
                   )}
                   <Pressable accessibilityRole="button" accessibilityLabel={step === 1 ? "Zoom in" : "Zoom out"}
                     accessibilityState={{ disabled }} disabled={disabled}
-                    onPress={() => setLevel(n => Math.max(0, Math.min(10, n + step)))}
+                    onPress={() => command.current(step === 1 ? "in" : "out")}
                     style={[styles.control, disabled && { backgroundColor: colors.terraSoft }]}>
                     <Ionicons name={step === 1 ? "add" : "remove"} size={28} color={disabled ? colors.terraDeep : colors.white} />
                   </Pressable>
@@ -174,7 +225,7 @@ export default function DetectScreen() {
           </Card>
         )}
         {running ? (
-          <PillButton label="Stop camera" kind="outline" onPress={() => close()} />
+          <PillButton label="Stop camera" kind="outline" onPress={() => command.current("stop")} />
         ) : phase === "asking" ? (
           <PillButton label="Cancel" kind="outline" onPress={() => close()} />
         ) : (
@@ -185,17 +236,35 @@ export default function DetectScreen() {
             onPress={() => Linking.openSettings().catch(() => setMessage("Open camera permissions in your phone settings."))} />
         )}
         {!!message && <Text accessibilityLiveRegion="polite" style={type.body}>{message}</Text>}
+        <Card style={styles.info}>
+          <Text style={type.h3} accessibilityRole="header">Care priority</Text>
+          <Text style={type.sub}>For photo descriptions. Say “Mobility mode” or “List profiles”.</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Care priority" style={styles.choices}>
+            {(Object.keys(careProfiles) as CareProfile[]).map(key => {
+              const active = profile === key;
+              const item = careProfiles[key];
+              return (
+                <Pressable key={key} accessibilityRole="radio" accessibilityLabel={item.name}
+                  accessibilityHint={item.detail} accessibilityState={{ checked: active, disabled: busy }}
+                  disabled={busy} onPress={() => command.current(key)}
+                  style={[styles.choice, active && styles.chosen]}>
+                  <Ionicons name={active ? "checkmark-circle" : "ellipse-outline"} color={active ? colors.cyan : colors.muted} size={20} />
+                  <Text style={[type.bodyBold, { flexShrink: 1, color: active ? colors.cyan : colors.ink }]}>{item.name}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={type.body}>{careProfiles[profile].detail}</Text>
+        </Card>
         {canDescribe ? (
           <Card style={styles.info}>
             <Text style={type.bodyBold}>Describe a photo</Text>
-            <Text style={type.body}>This sends one photo to the analysis server and may send it to Gemini. The server stores results.</Text>
+            <Text style={type.body}>This sends one photo and your selected priority to the analysis server and may send it to Gemini. The server stores results.</Text>
             {live && !busy && <PillButton label="Send photo to describe" onPress={describe} />}
-            {busy && <ActivityIndicator accessibilityLabel="Describing photo" color={colors.terra} />}
+            {busy && <ActivityIndicator accessibilityLabel="Describing photo" color={colors.terraDeep} />}
           </Card>
         ) : (
-          <Text style={type.body}>{web
-            ? "This preview supports digital zoom. Use the mobile app for flashlight controls and optional photo descriptions."
-            : "Photo descriptions are unavailable in this build. You can still zoom in and use the flashlight on supported phones."}</Text>
+          <Text style={type.body}>{descriptionHint}</Text>
         )}
         <Text style={type.sub}>Check important labels separately. Do not rely on camera results for walking or crossing streets.</Text>
       </ScrollView>
@@ -208,7 +277,8 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: space.screen, paddingTop: 6, paddingBottom: 28, gap: 14, maxWidth: 620, width: "100%", alignSelf: "center" },
   preview: { aspectRatio: 1, overflow: "hidden", backgroundColor: colors.lockBg, borderRadius: radius.tile },
   intro: {
-    minHeight: 295, backgroundColor: colors.ink, borderRadius: radius.tile,
+    minHeight: 295, backgroundColor: colors.card, borderRadius: radius.tile,
+    borderColor: colors.cardBorder, borderWidth: 1,
     padding: 22, gap: 14, justifyContent: "center", alignItems: "center",
   },
   light: { color: colors.white, textAlign: "center" },
@@ -219,5 +289,10 @@ const styles = StyleSheet.create({
   zoom: { flexDirection: "row", alignItems: "center", padding: 12, gap: 8 },
   reset: { alignItems: "center", flex: 1, minHeight: 48, justifyContent: "center" },
   link: { fontFamily: font.bodyBold, color: colors.terraDeep, fontSize: 15 },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  choice: { minHeight: 52, padding: 10, flexDirection: "row", alignItems: "center", gap: 6,
+    flexBasis: "46%", flexGrow: 1, backgroundColor: colors.bg, borderRadius: 14,
+    borderWidth: 1, borderColor: colors.fieldBorder },
+  chosen: { borderColor: colors.cyan, backgroundColor: colors.terraFaintBg },
   info: { padding: 16, gap: 10 },
 });

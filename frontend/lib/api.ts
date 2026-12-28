@@ -1,6 +1,12 @@
 /* Backend bridge (FastAPI + YOLOv9 + Gemini in ../backend).
    Optional: every call degrades to an on-device answer when unset. */
-const BASE = (process.env.EXPO_PUBLIC_BACKEND_URL ?? "").replace(/\/+$/, "");
+const BASE = (() => {
+  try {
+    const url = new URL(process.env.EXPO_PUBLIC_BACKEND_URL ?? "");
+    return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.hash && !url.search
+      ? url.origin : "";
+  } catch { return ""; }
+})();
 
 export const backendConfigured = () => !!BASE;
 

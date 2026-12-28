@@ -1,6 +1,6 @@
-import React, { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  Keyboard, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+  AppState, Keyboard, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
@@ -9,16 +9,18 @@ import * as Location from "expo-location";
 import { colors, font, radius, space, type } from "../theme";
 import { Card, PillButton, ScreenHeader, SectionLabel } from "../components/ui";
 import { getState, setState, subscribe, uid } from "../lib/store";
-
-function dialNumber(phone: string) {
-  const clean = phone.replace(/[\s().-]/g, "");
-  return /^\+?\d{3,15}$/.test(clean) ? clean : "";
-}
+import { speak } from "../lib/speech";
+import { confirmCall, contactNumber, dismissCall, focusContacts, type CallOffer } from "../lib/contactVoice";
 
 export default function SosScreen() {
   const { contacts } = useSyncExternalStore(subscribe, getState);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [relation, setRelation] = useState("");
+  const [editing, setEditing] = useState("");
+  const [editedRole, setEditedRole] = useState("");
+  const [offer, setOffer] = useState<CallOffer | null>(null);
+  const scroll = useRef<ScrollView>(null);
   const [formError, setFormError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,25 +29,49 @@ export default function SosScreen() {
 
   // A contact action, cancellation or departure invalidates a pending GPS lookup.
   const cancel = useCallback(() => {
+    dismissCall();
     request.current++;
     setBusy(false); setPin(null); setError("");
   }, []);
 
-  useFocusEffect(useCallback(() => {
+  const openPhone = useCallback(async (raw: string, method: "tel" | "sms", emergency = false) => {
     cancel();
-    return () => { request.current++; };
-  }, [cancel]));
-
-  async function openPhone(raw: string, method: "tel" | "sms") {
-    cancel();
-    const number = dialNumber(raw);
+    const id = request.current;
+    const number = emergency && raw === "112" ? "112" : contactNumber(raw);
     if (!number) return setError("Check this contact’s number in Settings.");
     try {
       await Linking.openURL(`${method}:${number}`);
     } catch {
-      setError(`Couldn’t open ${method === "tel" ? "the phone" : "Messages"}. Use ${number} on a phone directly.`);
+      if (id !== request.current) return;
+      const text = method === "tel" ? "Couldn’t open the phone. Use the phone app directly." : "Couldn’t open Messages.";
+      setError(text);
+      speak(text);
     }
-  }
+  }, [cancel]);
+
+  useFocusEffect(useCallback(() => {
+    request.current++;
+    setBusy(false); setPin(null); setError(""); setOffer(null);
+    const blur = focusContacts({
+      show(next) {
+        setOffer(next);
+        if (next) {
+          request.current++;
+          setBusy(false); setPin(null); setError("");
+          requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0 }));
+        }
+      },
+      dial(number) { void openPhone(number, "tel"); },
+    });
+    const state = AppState.addEventListener("change", value => { if (value !== "active") dismissCall(); });
+    return () => { request.current++; state.remove(); blur(); };
+  }, [openPhone]));
+
+  useEffect(() => {
+    if (!offer) return;
+    const expiry = setTimeout(() => dismissCall(offer), 60000);
+    return () => clearTimeout(expiry);
+  }, [offer]);
 
   async function locate() {
     cancel();
@@ -98,22 +124,44 @@ export default function SosScreen() {
   }
 
   function addPerson() {
-    const number = dialNumber(phone);
-    if (!name.trim() || !number) return setFormError("Enter a name and a valid phone number.");
-    if (contacts.some(c => dialNumber(c.phone) === number)) return setFormError("That number is already saved.");
+    cancel();
+    const number = contactNumber(phone);
+    if (!name.trim() || !number) return setFormError("Enter a name and a phone number with 7 to 15 digits.");
+    if (contacts.some(c => contactNumber(c.phone) === number)) return setFormError("That number is already saved.");
     Keyboard.dismiss();
-    setState(s => ({ contacts: [...s.contacts, { id: uid(), name: name.trim(), phone: number }] }));
-    setName(""); setPhone(""); setFormError("");
+    setState(s => ({ contacts: [...s.contacts, { id: uid(), name: name.trim(), phone: number, relation: relation.trim() }] }));
+    speak("Contact saved. Say call " + name.trim() + " to open their details.");
+    setName(""); setPhone(""); setRelation(""); setFormError("");
   }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={["top"]}>
       <ScreenHeader title="Get help" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        {offer && <Card style={styles.card}>
+          <SectionLabel>My people</SectionLabel>
+          <Text style={type.bodyBold} accessibilityLiveRegion="polite">{offer.prompt}</Text>
+          {offer.choices.map(c => (
+            <View key={c.id} style={{ gap: 8 }}>
+              <Text style={type.body}>{c.name}{c.relation ? " · " + c.relation : ""}</Text>
+              <Text selectable style={type.sub}>{c.phone}</Text>
+              <PillButton label={"Open dialer for " + c.name}
+                onPress={() => speak(confirmCall(offer, c.id))} />
+            </View>
+          ))}
+          {!offer.choices.length && <PillButton label="Add a person" onPress={() => {
+            dismissCall(offer);
+            requestAnimationFrame(() => scroll.current?.scrollToEnd());
+          }} />}
+          <PillButton label={offer.choices.length ? "Cancel call" : "Dismiss"} kind="soft" onPress={() => {
+            dismissCall(offer);
+            if (offer.choices.length) speak("Cancelled. I didn’t open the phone.");
+          }} />
+        </Card>}
         <Card style={[styles.card, { backgroundColor: colors.redFaint, borderColor: colors.redSoft }]}>
           <PillButton label="Call 112" kind="red" height={64}
             icon={<Ionicons name="call" size={24} color={colors.white} />}
-            onPress={() => openPhone("112", "tel")} />
+            onPress={() => openPhone("112", "tel", true)} />
           <Text style={{ ...type.body, textAlign: "center" }}>Use 112 where supported, or dial your local emergency number directly.</Text>
           <Text style={{ ...type.sub, textAlign: "center" }}>Calling does not share a pin with your contacts.</Text>
         </Card>
@@ -122,12 +170,12 @@ export default function SosScreen() {
           <Pressable accessibilityRole="button" accessibilityState={{ busy }}
             onPress={busy ? cancel : pin ? share : locate}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <Ionicons name={pin ? "share-social-outline" : "location-outline"} color={colors.terra} size={27} />
+            <Ionicons name={pin ? "share-social-outline" : "location-outline"} color={colors.terraDeep} size={27} />
             <View style={{ flex: 1 }}>
               <Text style={type.bodyBold}>{busy ? "Finding your location…" : pin ? "Choose who to share with" : "Share my location"}</Text>
               <Text style={type.sub}>{busy ? "Tap to cancel" : pin ? "Share a help request with this one-time pin" : "Review a map pin before sharing"}</Text>
             </View>
-            <Ionicons name={busy ? "close" : "chevron-forward"} color={colors.terra} size={21} />
+            <Ionicons name={busy ? "close" : "chevron-forward"} color={colors.terraDeep} size={21} />
           </Pressable>
           {!!pin && <>
             <Text selectable style={type.sub} accessibilityLiveRegion="polite">{pin.message}</Text>
@@ -135,28 +183,50 @@ export default function SosScreen() {
           </>}
         </Card>
         <SectionLabel>My people</SectionLabel>
-        {contacts.length === 0 && <Text style={type.sub}>Save someone you trust for quick calls or texts.</Text>}
+        <Text style={type.sub}>Say or type “Call my daughter” or use a saved name. You choose whether to open the dialer.</Text>
         {contacts.map(c => (
-          <Card key={c.id} style={[styles.card, styles.row]}>
-            <View style={{ flex: 1 }}>
-              <Text style={type.bodyBold}>{c.name}</Text>
-              <Text selectable style={type.sub}>{c.phone}</Text>
+          <Card key={c.id} style={styles.card}>
+            <View style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={type.bodyBold}>{c.name}</Text>
+                {!!c.relation && <Text style={type.sub}>{c.relation}</Text>}
+                <Text selectable style={type.sub}>{c.phone}</Text>
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Text ${c.name}`}
+                onPress={() => openPhone(c.phone, "sms")}
+                style={({ pressed }) => [styles.circle, { backgroundColor: colors.terraSoft }, pressed && styles.pressed]}>
+                <Ionicons name="chatbubble-outline" size={23} color={colors.terraDeep} />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Call ${c.name}`}
+                onPress={() => openPhone(c.phone, "tel")}
+                style={({ pressed }) => [styles.circle, { backgroundColor: colors.green }, pressed && styles.pressed]}>
+                <Ionicons name="call" size={23} color={colors.white} />
+              </Pressable>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Text ${c.name}`}
-              onPress={() => openPhone(c.phone, "sms")}
-              style={({ pressed }) => [styles.circle, { backgroundColor: colors.terraSoft }, pressed && styles.pressed]}>
-              <Ionicons name="chatbubble-outline" size={23} color={colors.terra} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Call ${c.name}`}
-              onPress={() => openPhone(c.phone, "tel")}
-              style={({ pressed }) => [styles.circle, { backgroundColor: colors.green }, pressed && styles.pressed]}>
-              <Ionicons name="call" size={23} color={colors.white} />
-            </Pressable>
+            {editing === c.id ? <>
+              <TextInput value={editedRole} onChangeText={setEditedRole} maxLength={40}
+                placeholder="Relationship, e.g. daughter" accessibilityLabel={"Relationship to " + c.name}
+                placeholderTextColor={colors.muted} style={styles.field} />
+              <PillButton label="Save relationship" kind="soft" onPress={() => {
+                cancel();
+                setState(s => ({ contacts: s.contacts.map(person => person.id === c.id
+                  ? { ...person, relation: editedRole.trim() } : person) }));
+                Keyboard.dismiss(); setEditing("");
+                speak(editedRole.trim() ? "Relationship saved." : "Relationship removed.");
+              }} />
+              <PillButton label="Cancel" kind="outline" onPress={() => setEditing("")} />
+            </> : <Pressable accessibilityRole="button" accessibilityLabel={"Edit relationship to " + c.name}
+              style={styles.row} onPress={() => { cancel(); setEditing(c.id); setEditedRole(c.relation || ""); }}>
+              <Text style={type.bodyBold}>{c.relation ? "Edit relationship" : "Add relationship"}</Text>
+            </Pressable>}
           </Card>
         ))}
         <Card style={styles.card}>
           <Text style={type.bodyBold}>Add a person</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="Name" accessibilityLabel="Name"
+          <TextInput value={name} maxLength={70} onChangeText={setName} placeholder="Name" accessibilityLabel="Name"
+            placeholderTextColor={colors.muted} style={styles.field} />
+          <TextInput value={relation} onChangeText={setRelation} maxLength={40}
+            placeholder="Relationship, e.g. daughter" accessibilityLabel="Relationship, optional"
             placeholderTextColor={colors.muted} style={styles.field} />
           <TextInput value={phone} onChangeText={setPhone} placeholder="Phone number" accessibilityLabel="Phone number"
             placeholderTextColor={colors.muted} keyboardType="phone-pad" style={styles.field} />
@@ -176,5 +246,5 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.75 },
   field: { minHeight: 52, borderRadius: radius.chip, borderWidth: 1, borderColor: colors.fieldBorder,
     backgroundColor: colors.bg, paddingHorizontal: 14, fontFamily: font.body, fontSize: 17, color: colors.ink },
-  error: { ...type.bodyBold, color: colors.red },
+  error: { ...type.bodyBold, color: colors.rose },
 });
