@@ -1,4 +1,4 @@
-const wake = /^(?:(?:hey|okay|ok|hi|hello|привет)[\s,.!?]+)?(?:(?:navi|navy|нави)[\s-]*)?(?:vi(?:c|k|ck)a|vee[ -]?[ck]a|вика|вико|vicker|维卡|ヴィカ)(?=$|[\s,.:!?-])[\s,.:!?-]*/i;
+const wake = /^(?:(?:hey|okay|ok|hi|hello|привет)[\s,.!?]+)?(?:(?:navi|navy|нави)[\s-]*)?(?:vi(?:c|k|ck)a|ve{2,3}[ -]?[ck]a|vai[ -]?[ck]a|vy[ -]?[ck]a|вика|вико|vicker|维卡|ヴィカ)(?=$|[\s,.:!?-])[\s,.:!?-]*/i;
 export function extractRequest(raw:string, waiting:boolean) {
   const text = raw.trim();
   const match = text.match(wake);
@@ -81,6 +81,7 @@ export const startListening = (request:string) =>
 export function safeInterimReply(text:string) {
   const command = conversationRequest(text).toLowerCase().replace(/[,.!?]+$/, "");
   if (stopListening(command)) return "stop listening";
+  if (/^(?:(?:(?:call|send|get|order)(?: me)?(?: for)?|i need) (?:an? )?)?ambulance$/.test(command)) return "ambulance";
   if (/^(?:(?:hey|hi|hello)(?: there)?|are you there|can you hear me|are you listening)$/.test(command)) return "hello";
   if (/^(?:i need help|help me|help|sos|emergency)$/.test(command)) return "i need help";
   return null;

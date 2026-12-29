@@ -1,4 +1,4 @@
-# NAVI-VICA web 2.9
+# NAVI-VICA web 2.10
 
 NAVI-VICA is an assistive web app for people with disabilities, Deaf and hard-of-hearing people, older adults and people living with health conditions. Type, use captions, show a written message, speak or combine these options. Reading, walking directions and daily care work without extra hardware. NAVI-BI is a drone accessory. The app can use an external camera exposed by the browser and send fixed signals to a compatible display. No flight controls are available. See [accessory requirements](docs/accessory.md).
 
@@ -30,6 +30,14 @@ Use **My account → Personalize VICA** to change the greeting and first shortcu
 
 11. Say “Open my care organizer”, “Add a note buy tea”, “Log a symptom sore throat”, or “Add appointment for dentist tomorrow at 3 PM”. Check the results. A saved appointment does not contact the provider or schedule an alert. The care summary excludes personal notes. Review before sharing.
 12. Say “Open communication”. Start live captions or type and speak a custom phrase. Try “Check on me in five minutes” and “I’m OK”. Check-ins are local reminders. Keep VICA open. **Safety** can check for some common scam warning signs in English. A negative result cannot establish that a message is genuine.
+
+## Try the new voice, directions and services
+
+1. Play **Hear a sample** in **Settings → Voice and buttons**. Try “Hey Vee-ka” and “Hey Vai-ka”. The default English voice has 15 pre-generated prompts saved under `public/voice`. Custom voices and dynamic replies use available speech synthesis. Check that displayed messages keep the spelling VICA and recorded replies stop when you interrupt them. Speech recognition depends on browser permissions, connectivity and language support.
+2. Ask “Find the nearest pharmacy on Google Maps” to review a Google place search or “Navigate to Central Station with Google Maps” to review a route. Try “Cancel”, then repeat and use “Confirm map”. Google chooses the current origin if no start was supplied. A selected walking route can share its reviewed endpoints. Google may plan a different route. The built-in walking comparison still uses OpenStreetMap services.
+3. Choose **All tools → Rides and food** or say “Book a ride” and provide a destination. **Check addresses** submits typed places to Photon. Try “Choose one”, “Edit details” and “Discard draft”. Only a named handoff opens a provider. Review the final pickup, destination, fare and payment in Uber.
+4. Type “Order food”, then a dish. Switch providers if needed. A food search can share your query with DoorDash, Uber Eats or Google Maps. Confirm the actual order with the provider. Test without making a purchase.
+5. For [emergency call testing](docs/emergency-calls.md) use “I need an ambulance” then “Cancel call”. Check both signed-out chat and signed-in voice requests. Use a simulated dialer for confirmation tests. Never call a live emergency number to test the app.
 
 ## Getting around by voice
 
@@ -67,7 +75,7 @@ Built-in commands and short exchanges work after sign-in without a cloud connect
 
 Every tool requires an unlocked account. In an unconfigured build, create a device account. Keep the password safe. There is no email reset for these accounts. Return to the same installation or the same browser and exact web address. Clearing site or app data can remove all local records. The address identifies the profile locally and is not verified. Each new preview domain has separate storage.
 
-See [account setup](docs/sign-in.md) for Google, email links, passwords and additional approved providers. Cloud login is disabled until Supabase and the provider callbacks are configured. A site can link directly to the hosted /chat, /read, /navi-bi or /account path. Signed-out visits open sign-in first. Use the exact trusted deployment origin. A website cannot hand VICA someone’s password or initiate a voice session by passing URL parameters.
+See [account setup](docs/sign-in.md) for Google, email links, passwords and additional approved providers. Browser-only Google sign-in needs an authorized Google Web client. Connected cloud accounts need a Supabase project and approved provider callbacks. A site can link directly to the hosted /chat, /read, /navi-bi or /account path. Signed-out visits open sign-in first. Use the exact trusted deployment origin. A website cannot hand VICA someone’s password or initiate a voice session by passing URL parameters.
 
 ## Build and check
 

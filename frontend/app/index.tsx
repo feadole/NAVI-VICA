@@ -5,6 +5,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { GoogleAccess } from "../components/GoogleAccess";
+import { useEmergencyAccess } from "../components/EmergencyDialer";
 import { PhoneField } from "../components/PhoneField";
 import { internationalPhone, regionForLocale, type Country } from "../lib/phone";
 import { Pressable } from "../components/Pressable";
@@ -19,7 +21,7 @@ import { VoiceWave } from "../components/VoiceWave";
 import { colors, font, type } from "../theme";
 import { announceButtons, speak, setSpokenFeedback } from "../lib/speech";
 import {
-  authConfigured, smsConfigured, requestPhoneCode, verifyPhoneCode, deviceSignIn, passkeyAvailable, passkeyEnrolled, passkeyError, passkeySignIn, legacyAvailable, legacyError, importLegacy, emailAuth, getAccount, getAuthNotice, dismissAuthNotice, socialAuth, socialProviders, subscribeAuth,
+  authConfigured, directGoogle, googleIdentity, smsConfigured, requestPhoneCode, verifyPhoneCode, deviceSignIn, passkeyAvailable, passkeyEnrolled, passkeyError, passkeySignIn, legacyAvailable, legacyError, importLegacy, emailAuth, getAccount, getAuthNotice, dismissAuthNotice, socialAuth, socialProviders, subscribeAuth,
 } from "../lib/auth";
 import { authError, providers, type SocialProvider } from "../lib/authCore";
 
@@ -81,10 +83,12 @@ export default function SignIn(){
   const passwordField = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
   const voice = useAccessVoice(handle,setReply);
+  const emergency = useEmergencyAccess(voice.say);
   const {name,email,creating,step} = flow;
   const opening=useOpeningGreeting(!!account || !!notice);
   const importing = form==="import";
-  const google = authConfigured && socialProviders.includes("google");
+  const google = !!directGoogle || (authConfigured && socialProviders.includes("google"));
+  const [googlePrompt,setGooglePrompt]=useState(0);
   const enrolled = capability.available && capability.enrolled;
   const canEnroll = capability.available && (web || !capability.enrolled);
   const phone = form==="phone";
@@ -125,6 +129,8 @@ export default function SignIn(){
   }
   function showForm(next:Form,state=initialAccess,resume=false){
     if(working.current)return;
+    setGooglePrompt(0);
+    emergency.dismiss();
     opening.interrupt();
     dismissAuthNotice();
     voice.end();
@@ -137,6 +143,8 @@ export default function SignIn(){
   }
   async function run(action:()=>Promise<void>,kind:"key"|"cloud"|"local"|"legacy",resume:boolean){
     if(working.current)return;
+    setGooglePrompt(0);
+    emergency.dismiss();
     opening.interrupt();
     working.current=true;
     voice.end();
@@ -164,6 +172,7 @@ export default function SignIn(){
     if(working.current || !assistant || !text.trim())return;
     dismissAuthNotice();
     setError("");setMessage("");
+    if(emergency.handle(text)){setGooglePrompt(0);return;}
     const preference=feedbackRequest(text);
     if(preference){
       if(preference==="text")voice.end();
@@ -176,7 +185,14 @@ export default function SignIn(){
     setFlow(turn.next);
     const resume=voice.active.current;
     if(turn.action==="verify"){verify(turn.next,resume);return;}
-    if(turn.action==="google"){void run(()=>socialAuth("google"),"cloud",resume);return;}
+    if(turn.action==="google"){
+      if(directGoogle){
+        voice.end();setContinueVoice(resume);setVisible(false);setPassword("");
+        voice.say("Choose your Google account to continue. If it doesn’t open, use Continue with Google below.");
+        setGooglePrompt(n=>n+1);
+      } else void run(()=>socialAuth("google"),"cloud",resume);
+      return;
+    }
     if(turn.action==="phone"){
       if(!canUsePhone){voice.say("Phone sign-in is unavailable here. Choose email.");return;}
       showForm("phone",turn.next,resume);
@@ -373,7 +389,8 @@ export default function SignIn(){
                   </Pressable>
                 </View>}
                 {!!voice.audioProblem && <Text style={type.sub}>{voice.audioProblem}</Text>}
-                {checking && <View style={styles.confirm}>
+                {emergency.panel}
+                {checking && !emergency.active && <View style={styles.confirm}>
                   {["Yes","No"].map(word=><Pressable key={word} style={[styles.outline,{flex:1}]} accessibilityRole="button"
                     spokenLabel={false} onPress={()=>handle(word)}><Text style={styles.link}>{word}</Text></Pressable>)}
                 </View>}
@@ -427,6 +444,9 @@ export default function SignIn(){
                 <Ionicons name="finger-print-outline" size={22} color={colors.cyan}/><Text style={styles.link}>Sign in with {protection}</Text>
               </Pressable>}
               {assistant && providerButtons}
+              {assistant && !!directGoogle && !emergency.active && <GoogleAccess clientId={directGoogle} prompt={googlePrompt}
+                beforePrompt={()=>{if(voice.active.current)voice.end();setVisible(false);}}
+                onCredential={(token,nonce)=>void run(()=>googleIdentity(token,nonce),"cloud",continueVoice)}/>}
               {!importing && <Pressable accessibilityRole="button" accessibilityState={{expanded:options}}
                 accessibilityLabel="More sign-in options" style={styles.linkButton} onPress={()=>setOptions(!options)}>
                 <Text style={styles.link}>More sign-in options</Text><Ionicons name={options?"chevron-up":"chevron-down"} color={colors.cyan} size={17}/>

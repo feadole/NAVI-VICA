@@ -54,6 +54,7 @@ export default function Account() {
         </View>
         <Text style={type.sub}>{device ? "Only on this device. No email or SMS alerts." +
           (Platform.OS === "web" ? " Use the same browser and web address to sign in again." : " Sign in here to return to this profile.") :
+          account.id.startsWith("google-web:") ? "Signed in with Google. Your records stay in this browser. Sign out before sharing this device." :
           "Signed in online. Your records stay on this device."}</Text>
       </Card>
       <Row title="Personalize VICA" onPress={()=>router.navigate("/setup")}

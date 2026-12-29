@@ -16,6 +16,11 @@ export function authConfiguration(url: string, key: string) {
   }
 }
 
+export function googleWebClient(value:string) {
+  const id=value.trim();
+  return /^\d{4,32}-[a-zA-Z0-9_-]{8,180}\.apps\.googleusercontent\.com$/.test(id) ? id : "";
+}
+
 export type SocialProvider = "google" | "apple" | "github" | "azure";
 export const providers: Record<SocialProvider, string> = {
   google: "Google", apple: "Apple", github: "GitHub", azure: "Microsoft",

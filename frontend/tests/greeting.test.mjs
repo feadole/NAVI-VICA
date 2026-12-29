@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as playback from "../lib/voicePlayback.ts";
 
 const js = ts.transpileModule(readFileSync(new URL("../lib/useOpeningGreeting.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -14,6 +15,7 @@ function open(t, {silent=false, hidden=false, rejected=false, skip=false}={}) {
   let dispose, current, blocked, stopped = 0;
   const spoken = [];
   const modules = {
+    "./voicePlayback":playback,
     react:{
       useEffect(effect){dispose = effect();},
       useRef(value){return {current:value};},
@@ -48,7 +50,7 @@ test("the first visible sign-in screen greets once, including both account choic
   assert.deepEqual(app.spoken,[]);
   app.visibility(false);
   app.tick();
-  assert.match(app.spoken[0],/Hello.*Sign in or create an account/);
+  assert.match(app.spoken[0],/Hello.*sign in or create an account/);
   app.finish();
   assert.ok(app.control.completed.current);
   app.visibility(true);

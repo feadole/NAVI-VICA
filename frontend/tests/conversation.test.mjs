@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as commands from "../lib/voiceCommands.ts";
 import * as camera from "../lib/cameraVoice.ts";
+import * as services from "../lib/serviceRequests.ts";
 import * as directions from "../lib/directions.ts";
 import * as companion from "../lib/companion.ts";
 import * as distance from "../lib/distance.ts";
@@ -50,6 +51,7 @@ function fixture(t) {
     if (prior === undefined) delete globalThis.webkitSpeechRecognition;
     else globalThis.webkitSpeechRecognition = prior;
     directions.resetDirections();
+    services.resetServiceRequests();
     camera.resetCameraCommands();
   });
   const routes = [], spoken = [], scans = [], cloud = [];
@@ -85,7 +87,7 @@ function fixture(t) {
     "./lockSession": {onLockStop:()=>()=>{}, lockSessionActive:()=>false},
     "./localChat": {clearLocalChat(){}, localReply:async()=>null},
     "../assets/voice-packs.json": {default:JSON.parse(readFileSync(new URL("../assets/voice-packs.json", import.meta.url), "utf8"))},
-    "./voiceCommands":commands, "./cameraVoice":camera, "./directions":directions, "./companion":companion,
+    "./voiceCommands":commands, "./cameraVoice":camera, "./directions":directions, "./serviceRequests":services, "./companion":companion,
     "./distance":distance, "./guidance":guidance, "./care":care, "./recognizer":recognizer,
   };
   for (const name of ["languages","recognition","careVoice","contactVoice","medicineVoice","brain","conversation"])
@@ -163,7 +165,7 @@ test("a requested sign-in handover listens once and keeps answering after pauses
     engine().emit("error", {error:"no-speech"});
     await wait();
     await say(greeting);
-    assert.match(spoken.at(-1), /I’m here/);
+    assert.match(spoken.at(-1), /I’m here|what’s on your mind|Hi there/);
     assert.equal(voice.useConversation().thread.at(-2).text, greeting);
   }
   await say("I need help.");
@@ -337,5 +339,24 @@ test("speech output and text-only operation are distinct choices", async t => {
   assert.equal(state.feedback,true);
   assert.equal(voice.useConversation().enabled,false);
   assert.equal(commands.feedbackRequest("Take a note speech off"),null);
+  assert.deepEqual(cloud,[]);
+});
+
+test("both VICA pronunciations dispatch service, Maps and emergency commands with no AI fallback",async t=>{
+  const {voice,routes,cloud,spoken}=fixture(t);
+  voice.changeScreen("/home");
+  t.after(voice.mountConversation());
+  await voice.send("Hey Vaika, call me a taxi to Central Station");
+  assert.equal(routes.pop(),"/services");
+  assert.equal(services.takeServiceRequest().query,"Central Station");
+  await voice.send("Veeeka order a pizza");
+  assert.equal(routes.pop(),"/services");
+  assert.equal(services.takeServiceRequest().kind,"food");
+  await voice.send("Hey Vee-ka, navigate to Central Station with Google Maps");
+  assert.equal(routes.pop(),"/navigate");
+  await voice.send("Vaika order an ambulance");
+  assert.equal(routes.pop(),"/sos");
+  assert.match(spoken.at(-1),/emergency|ambulance/i);
+  assert.equal(services.takeServiceRequest(),undefined);
   assert.deepEqual(cloud,[]);
 });

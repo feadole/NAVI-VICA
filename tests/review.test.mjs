@@ -25,7 +25,7 @@ test("sign-in has voice and chat without exposing private tools or a second app"
   assert.match(page,/Import previous account/);
   assert.doesNotMatch(page,/\/classic|Use the original|Continue as guest/);
   const stack=read("frontend/app/_layout.tsx").split("<Stack.Protected guard={booted}>")[1].split("</Stack.Protected>")[0];
-  for(const name of ["care","communication","safety","read","navigate","detect","navi-bi","home"])assert.ok(stack.includes('name="'+name+'"'));
+  for(const name of ["care","communication","safety","read","navigate","detect","navi-bi","home","services"])assert.ok(stack.includes('name="'+name+'"'));
 });
 
 test("app packaging keeps old browser data available for verified import",()=>{

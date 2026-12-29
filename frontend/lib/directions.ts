@@ -1,5 +1,6 @@
 export type MapsProvider = "Apple Maps" | "Google Maps" | "Yandex";
-export type MapMode = "walking" | "transit";
+export type MapMode = "walking" | "transit" | "driving";
+type NavigationRequest = { destination: string; mode: MapMode; google?: "map" | "search" | "directions" };
 
 // Yandex's documented rtt=mt handoff requires two sets of coordinates.
 // Don't geocode or share a location just to convert a transit request.
@@ -37,13 +38,18 @@ export function isPlaceSearch(destination: string) {
     /^(?:(?:a|an|the) )?(?:pharmac(?:y|ies)|chemist|drugstore|shops?|grocery(?: store| shop)?|groceries|supermarkets?|hospital|clinic|doctor|bus stop|train station|bus station|park|bank|atm|restaurants?|caf[eé]|food|restroom|toilet|gas station|police station|airport|library|post office|store|school|hotel|church|mosque|parking)$/i.test(text);
 }
 
-export function mapLink(provider: MapsProvider, destination: string, mode: MapMode = "walking"): string {
+// https://developers.google.com/maps/documentation/urls/get-started
+// A Maps URL works with the Google app and the browser. The service chooses
+// its starting point. Only directionsBetween explicitly shares an origin.
+export const googleMap = "https://www.google.com/maps/@?api=1&map_action=map";
+
+export function mapLink(provider: MapsProvider, destination: string, mode: MapMode = "walking", find = false): string {
   const name = destination.trim();
   if (!name) throw new Error("Missing destination");
-  const search = isPlaceSearch(name);
+  const search = find || isPlaceSearch(name);
   // Tilde separates route waypoints in Yandex Maps.
   const q = encodeURIComponent(name).replace(/~/g, "%7E");
-  if (mode === "transit") {
+  if (mode === "transit" && !find) {
     if (search) throw new Error("Transit needs a named destination or address.");
     if (!supportsTransit(provider)) throw new Error("Choose another map for transit.");
     return provider === "Apple Maps"
@@ -52,13 +58,13 @@ export function mapLink(provider: MapsProvider, destination: string, mode: MapMo
   }
   switch (provider) {
     case "Apple Maps":
-      return search ? `https://maps.apple.com/?q=${q}` : `https://maps.apple.com/?daddr=${q}&dirflg=w`;
+      return search ? `https://maps.apple.com/?q=${q}` : `https://maps.apple.com/?daddr=${q}&dirflg=${mode === "driving" ? "d" : "w"}`;
     case "Google Maps":
       return search
         ? `https://www.google.com/maps/search/?api=1&query=${q}`
-        : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=walking`;
+        : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=${mode}`;
     case "Yandex":
-      return search ? `https://yandex.com/maps/?text=${q}` : `https://yandex.com/maps/?rtext=~${q}&rtt=pd`;
+      return search ? `https://yandex.com/maps/?text=${q}` : `https://yandex.com/maps/?rtext=~${q}&rtt=${mode === "driving" ? "auto" : "pd"}`;
   }
 }
 
@@ -79,9 +85,49 @@ export function requestedDestination(raw: string): string | null {
   return isPlaceSearch(dest) ? dest.replace(/^(?:the|a|an) /i, "") : dest;
 }
 
+// A Google Maps request must reach the review screen before any nearby
+// pharmacy lookup or location request. Avoid interpreting ordinary dictation,
+// negatives or unrelated provider names as navigation commands.
+export function requestedGoogleMaps(raw: string): NavigationRequest | null {
+  const text = raw.trim().replace(/\s+/g, " ").replace(/[.?!]+$/, "").replace(/,? please$/i, "")
+    .replace(/^(?:(?:hey )?(?:vi[ck]a|veeka|vaika)[,!]? |(?:please|can you|could you) )+/i, "");
+  const search = text.match(/^(?:search|look on|look in) google maps? for (.+)$/i);
+  if (search) return {destination:search[1], mode:"walking", google:"search"};
+  const prefix = text.match(/^(?:(?:open(?: in)?|launch|use|show(?: me)?|go to|switch to) )?google maps?(?:[,.:]? (?:and |to |for )?(.+))?$/i);
+  const suffix = text.match(/^(.+?) (?:with|on|in|using|via|through|by) google maps?$/i);
+  if (prefix && !prefix[1]) return { destination:"", mode:"walking", google:"map" };
+  const query = (prefix?.[1] || suffix?.[1] || text).replace(/^(?:show me |give me |get me |get |find )(?=(?:(?:walking|driving|transit) )?directions)/i, "");
+  const drive = query.match(/^(?:drive(?: me)?|driving (?:directions|route)|car directions) to (.+)$/i)
+    ?? query.match(/^(?:navigate|go|take me|directions) to (.+?) (?:by car|driving)$/i);
+  if (drive) return {destination:drive[1], mode:"driving", google:"directions"};
+  if (!prefix && !suffix) return null;
+  if (/^(?:on foot|walking(?: directions)?|directions|driving(?: directions)?|by car)$/i.test(query))
+    return {destination:"", mode:/^(?:driving|by car)/i.test(query) ? "driving" : "walking", google:"directions"};
+  const transit = requestedTransit(query);
+  if (transit !== null) return {destination:transit, mode:"transit", google:"directions"};
+  const find = /^(?:find|look (?:up|for)|search(?: for)?|where (?:is|are)|show(?: me)?) /i.test(query);
+  const destination = requestedDestination(query) ??
+    query.match(/^(?:look (?:up|for)|search|show(?: me)?|direct me to|route to) (.+)$/i)?.[1] ??
+    (prefix ? query : null);
+  if (destination === null || /^(?:don['’]t|do not|never|cancel)\b/i.test(destination)) return null;
+  const nearby = wantsNearestPharmacy(destination);
+  return {
+    destination:nearby ? "pharmacy near me" : destination,
+    mode:"walking",
+    google:find || nearby || isPlaceSearch(destination) ? "search" : "directions",
+  };
+}
+
+export function queueGoogleMaps(text: string) {
+  const request = requestedGoogleMaps(text);
+  if (!request) return false;
+  pending = request;
+  return true;
+}
+
 // Hand off a private address once, without putting it into URLs, navigation
 // history or persisted preferences. Only an explicit Save home persists it.
-let pending: { destination: string; mode: MapMode } | null = null;
+let pending: NavigationRequest | null = null;
 export function queueDestination(destination: string, mode: MapMode = "walking") {
   pending = { destination, mode };
 }
@@ -117,4 +163,23 @@ export function directionsBetween(provider: MapsProvider, from: string, to: stri
     case "Google Maps": return `https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=walking`;
     case "Yandex": return `https://yandex.com/maps/?rtext=${a}~${b}&rtt=pd`;
   }
+}
+
+// Restrict every confirmed handoff to a known map host. Keep route or
+// destination text as encoded data and reject oversized links before opening.
+export function validMapUrl(provider: MapsProvider, url: string) {
+  if (url.length > 2048) return false;
+  const paths = {
+    "Google Maps": ["https://www.google.com/maps/dir/?api=1&", "https://www.google.com/maps/search/?api=1&", googleMap],
+    "Apple Maps": ["https://maps.apple.com/?", "https://maps.apple.com/directions?"],
+    "Yandex": ["https://yandex.com/maps/?"],
+  };
+  return paths[provider].some(prefix=>url.startsWith(prefix));
+}
+
+export function mapReviewCommand(text: string) {
+  if (/^(?:confirm (?:the )?(?:google )?maps?|yes,? open (?:the )?(?:google )?maps?|open here)$/i.test(text)) return "confirm";
+  if (/^(?:no|no thanks|cancel(?: map)?|never ?mind|go back|back)$/i.test(text)) return "cancel";
+  if (/^(?:repeat|repeat that|say that again|what can i say)$/i.test(text)) return "repeat";
+  return null;
 }

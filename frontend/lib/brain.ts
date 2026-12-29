@@ -7,7 +7,8 @@ import { canVibrate, cue } from "./haptics";
 import { handleContactRequest } from "./contactVoice";
 import { handleCareRequest } from "./careVoice";
 import { handleCompanionCommand } from "./companion";
-import { requestedDestination, requestedTransit, queueDestination, wantsNearestPharmacy } from "./directions";
+import { handleServiceRequest, handleServiceAnswer } from "./serviceRequests";
+import { queueGoogleMaps, requestedDestination, requestedTransit, queueDestination, wantsNearestPharmacy } from "./directions";
 import { handleReaderCommand, queueReading, queueScan } from "./reading";
 import { asksForDistance, handleDistanceCommand, queueDistance, stepCommand } from "./distance";
 import { handleGuidanceCommand, startsGuidance } from "./guidance";
@@ -76,7 +77,7 @@ const screenLabels: Record<string,string> = {
   "/navi-bi":"NAVI-BI drone accessory settings.", "/home":"Home", "/chat":"Chat", "/tools":"All tools", "/settings":"Settings", "/family":"Family view",
   "/read":"Reader", "/walk":"Walking directions", "/navigate":"Navigate", "/meds":"Medicines",
   "/health":"Health", "/pair":"Reading history", "/sos":"Get help", "/detect":"Camera", "/distance":"Distance. Stay in place. Say measure distance.", "/setup":"Personalize",
-  "/care":"Personal care", "/safety":"Safety", "/communication":"Communication",
+  "/services":"Rides and food", "/care":"Personal care", "/safety":"Safety", "/communication":"Communication",
 };
 export function screenLabel(path:string) {
   return screenLabels[path] || "NAVI-VICA";
@@ -93,6 +94,9 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   const previous = history.filter(m => m.from === "vica").at(-1)?.text;
   const contact = handleContactRequest(text, path);
   if (contact !== undefined) return contact;
+  const service = handleServiceRequest(text, path);
+  if (service === "open") { router.navigate("/services"); return null; }
+  if (service === "handled") return null;
   const cancelCheckIn = /^(?:cancel|stop|end|dismiss) (?:my |the )?(?:safety )?check[ -]?in(?: timer)?$/.test(c);
   if (profile.checkInAt !== undefined && (cancelCheckIn || /^i(?:['’]?m| am) (?:ok|okay)$/.test(c))) {
     setState(s => ({ profile: { ...s.profile, checkInAt: undefined } }));
@@ -105,9 +109,12 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     return named(labels.tileSos, "I’m here. Emergency help is open. Show a help message, text a contact or choose a number to call. Nobody has been contacted.");
   }
   if (/^(?:hey|hello|hi)(?: there)?$|^good (?:morning|afternoon|evening)$|^(?:are you (?:still )?(?:there|listening|awake)|can you (?:still )?hear me|do you hear me|anyone there|talk to me)$/.test(c))
-    return named(introduction(), "I’m here. How can I help?");
+    return named(introduction(), c==="hey" ? "Hey, what’s on your mind?" :
+      /^(?:hi|hello) there$/.test(c) ? "Hi there. How can I help today?" : "I’m here. How can I help?");
+  if (/^(?:how (?:do i|can i) (?:talk|speak) to you|can i (?:talk|type|chat) (?:to|with) you)$/.test(c))
+    return "You can talk to me, or type a message in chat.";
   if (/^(?:can you help(?: me)?|what can i (?:say|ask)|i need (?:some )?assistance|help me use (?:vica|this app)|what do i do)$/.test(c))
-    return "I can read a document, find a place, set a reminder or open emergency help. Say “read this”, “find a pharmacy”, or “I need help”.";
+    return "Try “Read this”, “Open Google Maps”, “Book a ride”, “Order food” or “I need an ambulance”.";
   if (/^(?:say (?:hello|hi)|say hello to me)$/.test(c)) return salutation() + ". How can I help?";
   if (/^(?:my )?(?:care(?: organi[sz]er)?|personal care)$/.test(c)) {
     router.navigate("/care");
@@ -164,6 +171,7 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     return step === "clear" ? "Distance in meters only." : "Step length saved. " + step + " centimeters.";
   }
   if (handleDistanceCommand(c) || handleGuidanceCommand(text)) return null;
+  if (queueGoogleMaps(text)) { router.navigate("/navigate"); return null; }
   if (asksForDistance(c,path)) {
     queueDistance();
     router.navigate("/distance");
@@ -302,6 +310,7 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   if (/\b(i.m|i am|feeling|i feel) (good|great|fine|okay|happy)\b/.test(c)) return "I’m glad to hear that. What made today feel good?";
   if (/^what did i (?:just )?(say|ask)/.test(c)) return history.findLast(m => m.from === "me")?.text || "This is our first exchange.";
   if (/^(?:let.s talk|i (?:want|need) to talk|can we talk)/.test(c)) return "Of course. How has your day been so far?";
+  if (handleServiceAnswer(text, path)) return null;
   if (profile.offlineChatEnabled) {
     return await localReply(raw,history) || "I couldn’t get an answer from the on-device model. My built-in commands still work.";
   }

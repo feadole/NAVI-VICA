@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as playback from "../lib/voicePlayback.ts";
 
 const js=ts.transpileModule(readFileSync(new URL("../lib/speech.ts",import.meta.url),"utf8"),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
@@ -10,6 +11,7 @@ const js=ts.transpileModule(readFileSync(new URL("../lib/speech.ts",import.meta.
 function engine(storage=new Map()){
   const calls=[], events=[];
   const bindings={
+    "./voicePlayback":playback,
     "expo-speech":{speak:(text,args)=>{calls.push(text);args.onDone();},stop:()=>Promise.resolve()},
     "react-native":{Platform:{OS:"web"}},react:{},
     "./store":{getState:()=>({profile:{}})},
@@ -52,4 +54,27 @@ test("speech choice still works if browser storage is unavailable",()=>{
   speech.setSpokenFeedback(false);
   speech.speak("This should only appear in text.");
   assert.deepEqual(calls,[]);
+});
+
+test("speech pronounces the name as a word while preserving screen text and chat history",()=>{
+  const {speech,calls,events}=engine();
+  speech.speak("NAVI-VICA or VICA?");
+  assert.deepEqual(calls,["Navi Veeka or Veeka?"]);
+  assert.equal(speech.lastSpoken(),"NAVI-VICA or VICA?");
+  assert.equal(events[0].text,"NAVI-VICA or VICA?");
+  assert.equal(playback.voiceText("VICA can help.","Vaika"),"Vaika can help.");
+  assert.equal(playback.voiceText("Vicar, cervical, Vicarage"),"Vicar, cervical, Vicarage");
+});
+test("prefer enhanced local voices in the chosen language and respect an explicit choice",()=>{
+  const voices=["Compact","Premium","Natural"].map((name,i)=>({name,voiceURI:name,lang:"en-US",localService:i!==2}));
+  assert.equal(playback.preferredVoice(voices,"en-US").name,"Premium");
+  assert.equal(playback.preferredVoice(voices,"en-US","Natural").name,"Natural");
+  assert.equal(playback.preferredVoice(voices,"de-DE"),undefined);
+});
+test("all bundled prompts exist in the browser app",()=>{
+  for (const clip of playback.clips.values()){
+    const data=readFileSync(new URL("../public/voice/"+clip+".mp3",import.meta.url));
+    assert.equal(data.subarray(0,3).toString(),"ID3");
+    assert.ok(data.length>9000);
+  }
 });

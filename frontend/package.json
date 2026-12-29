@@ -1,7 +1,7 @@
 {
   "name": "navi-vica-mobile",
   "main": "expo-router/entry",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
@@ -58,6 +58,7 @@
     "expo-system-ui": "~6.0.9",
     "expo-text-extractor": "2.0.0",
     "expo-web-browser": "~15.0.10",
+    "jose": "6.3.1",
     "libphonenumber-js": "1.13.19",
     "llama.rn": "0.13.1",
     "react": "19.1.0",

@@ -177,6 +177,7 @@ export default function RootLayout() {
             <Stack.Screen name="listen" dangerouslySingular />
             <Stack.Screen name="meds" dangerouslySingular />
             <Stack.Screen name="navigate" dangerouslySingular />
+            <Stack.Screen name="services" dangerouslySingular />
             <Stack.Screen name="walk" dangerouslySingular />
             <Stack.Screen name="navi-b" dangerouslySingular />
             <Stack.Screen name="navi-bi" dangerouslySingular />

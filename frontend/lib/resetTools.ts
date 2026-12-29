@@ -1,6 +1,7 @@
 import { resetCameraCommands } from "./cameraVoice";
 import { resetCompanionCommands } from "./companion";
 import { resetContactCommands } from "./contactVoice";
+import { resetServiceRequests } from "./serviceRequests";
 import { resetDirections } from "./directions";
 import { resetDistanceCommands } from "./distance";
 import { resetGuidanceCommands } from "./guidance";
@@ -11,6 +12,7 @@ import { resetReader } from "./reading";
 // made just before a tool received focus). Discard them on every identity
 // change, without saving any of the contents in navigation history.
 export function resetTools() {
+  resetServiceRequests();
   resetDirections();
   resetGuidanceCommands();
   resetMedicineCommands();

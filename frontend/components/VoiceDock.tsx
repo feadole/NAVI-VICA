@@ -37,7 +37,7 @@ export function VoiceDock() {
   const ready = phase === "waiting";
   const status = phase === "thinking" ? "Thinking…" : speaking ? t.statusSpeaking : phase === "starting" ? "Connecting…"
     : ready ? "Listening for VICA" : enabled ? t.statusListening : "";
-  const detail = voice.notice || voice.preview || (path !== "/home" && path !== "/chat" && active && path !== "/read" && !["/detect","/distance","/walk","/navigate"].includes(path) && voice.latest);
+  const detail = voice.notice || voice.preview || (path !== "/home" && path !== "/chat" && active && path !== "/read" && !["/detect","/distance","/walk","/navigate","/services"].includes(path) && voice.latest);
   const action = speaking ? "Interrupt and talk" : ready ? "Talk now" : enabled || voice.busy ? "Stop listening" : "Talk to VICA";
   if ((keyboard && !active) || (wide && !active && !voice.notice)) return null;
   return (

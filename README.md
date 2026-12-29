@@ -11,11 +11,20 @@ Open the web app in Safari or Chrome. Use a test profile while reviewing. On iPh
 3. Once signed in, try “Open chat”, “Read this”, “Find the nearest pharmacy”, “Detect something”, “Open my care organizer” or “Open NAVI-BI”. The microphone pauses when VICA speaks and listens again after the reply. A quiet interval doesn’t require a wake word. Say “Stop listening” for privacy.
 4. Home keeps four shortcuts visible, including **Navigate** and **Emergency**. Choose **All tools** for **My health**, **Care organizer**, and other tools grouped by task. Expand one section to see the actions inside. **My account** lets you personalize VICA or switch accounts.
 
+## Speak or type a request
+
+VICA is pronounced **Vee-ka**. Choose **Vai-ka** in **Settings → Voice and buttons** if you prefer. This section also has a sample, a speed control and the voice list on supported browsers. Fifteen English prompts, including the first greeting, use a natural-sounding synthetic voice that ships with the web app. Personal replies, street names and other dynamic speech use an available device or browser voice. You can also use chat with audio off.
+
+- “Hey Veeka, navigate to Central Station with Google Maps.” Review the destination, then say “Confirm map” to open Google Maps or “Cancel” to keep it private. VICA supports walking, driving, transit and place searches through [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started).
+- “Book a ride to Central Station.” Include the city if needed. Say “Check addresses” to send the entered places to Photon. Pick each match, review the stops and say “Open Uber”. You can leave pickup to Uber. Check the fare and book with the provider.
+- “Order pizza.” Review the dish or restaurant and say “Open DoorDash”. You can switch to Uber Eats or use Google Maps to look for local providers. Choose menu items and confirm delivery and payment with the provider. Links, locations and availability vary. VICA cannot place or track an order for you.
+- “I need an ambulance.” A [local emergency call](frontend/docs/emergency-calls.md) is available even before sign-in. Confirm the local number to open the dialer, then make the call on your phone. In an emergency, call directly or use Emergency SOS. VICA cannot dispatch help or send your location to responders.
+
 ## Sign in
 
 Sign in directly or select **Create account** to add your name on this screen. Enter an email address or choose **Use phone**. Search by country or calling code, or paste a number starting with +. Check the formatted number. Use **Show** or **Hide** to check a password privately. **More sign-in options** includes available alternatives. You can also ask VICA for phone or Google sign-in. VICA turns off the microphone before private entry.
 
-Device profiles use an email address or phone number as a local identifier. No messages are sent. Connected Google, email and SMS authentication need a [configured Supabase project](frontend/docs/sign-in.md). For [server-side delivery](supabase/README.md), configure the verified email and SMS senders and schedule the alert worker. After verification, the first session confirms account creation and sign-in in one notice. Later sign-ins get a security notice.
+Device profiles use an email address or phone number as a local identifier. No messages are sent. [Google sign-in](frontend/docs/sign-in.md) can use a Google Web client ID for a browser-only profile or a connected Supabase project. Verified email and SMS require Supabase. For [server-side delivery](supabase/README.md), configure the verified email and SMS senders and schedule the alert worker. After verification, the first session confirms account creation and sign-in in one notice. Later sign-ins get a security notice.
 
 ## Nearby places and objects
 

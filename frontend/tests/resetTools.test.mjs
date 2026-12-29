@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as camera from "../lib/cameraVoice.ts";
 import * as companion from "../lib/companion.ts";
+import * as services from "../lib/serviceRequests.ts";
 import * as directions from "../lib/directions.ts";
 import * as distance from "../lib/distance.ts";
 import * as guidance from "../lib/guidance.ts";
@@ -29,7 +30,7 @@ const contacts = compile("contactVoice", { "./store":store, "expo-router":{route
 const medicines = compile("medicineVoice", { "./store":store });
 const { resetTools } = compile("resetTools", {
   "./cameraVoice":camera, "./companion":companion, "./contactVoice":contacts,
-  "./directions":directions, "./distance":distance, "./guidance":guidance,
+  "./directions":directions, "./serviceRequests":services, "./distance":distance, "./guidance":guidance,
   "./medicineVoice":medicines, "./reading":reader,
 });
 
@@ -40,11 +41,13 @@ test("profile changes discard both route requests, every reader payload, drafts 
     queue();
     camera.queueCamera();
     distance.queueDistance();
+    services.handleServiceRequest("Order a ride to my address","/home");
     directions.queueDestination("home address");
     directions.prepareWalk("private address","Apple Maps");
     medicines.prepareMedicine("private reminder",7,30);
     contacts.handleContactRequest("call Ada", "/chat");
     resetTools();
+    assert.ok(!services.takeServiceRequest());
     resetTools();
     assert.equal(directions.takeNavigationRequest(),null);
     assert.equal(directions.takeWalkRequest(),undefined);

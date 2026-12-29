@@ -154,7 +154,7 @@ export default function DetectScreen() {
     setPhase("live");
     if (quiet.current) return;
     if (!local) { feedback("Camera ready. " + cameraHint + " " + nativeHint); return; }
-    feedback("Stay still. Hold the camera steady.");
+    feedback("Stay still for a moment, and hold the camera steady.");
     first.current = setTimeout(() => {
       if (cameraId === session.current) nextScan.current(false);
     }, 1100);

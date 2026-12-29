@@ -38,6 +38,29 @@ const english = typeof Intl !== "undefined" && Intl.DisplayNames ?
   new Intl.DisplayNames("en",{type:"language"}) : undefined;
 const searchKey = (s:string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").trim();
 
+function WebVoices({profile,change}:{profile:Profile;change:(patch:Partial<Profile>)=>void}) {
+  const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
+  useEffect(()=>{
+    const synth=globalThis.speechSynthesis;
+    if(!synth)return;
+    const update=()=>setVoices(synth.getVoices().filter(v=>v.lang.split(/[-_]/)[0].toLowerCase()===profile.language));
+    update();
+    synth.addEventListener?.("voiceschanged",update);
+    return ()=>synth.removeEventListener?.("voiceschanged",update);
+  },[profile.language]);
+  if(!voices.length)return null;
+  return <View style={{gap:6}}>
+    <Text style={type.bodyBold}>Voice for replies</Text>
+    <select aria-label="Voice for replies" value={profile.webVoice||""}
+      onChange={event=>change({webVoice:event.target.value||undefined})}
+      style={{width:"100%",fontSize:17,minHeight:48,color:colors.ink,backgroundColor:colors.card,borderRadius:10,padding:8}}>
+      <option value="">Automatic</option>
+      {voices.map((voice,i)=><option key={i} value={voice.voiceURI}>{voice.name} ({voice.lang}){voice.localService?"":" · online"}</option>)}
+    </select>
+    <Text style={type.sub}>Automatic includes recorded English prompts. An online voice may send text to its provider.</Text>
+  </View>;
+}
+
 function SpeechLanguages({current,select}:{current:string; select:(code:string)=>void}) {
   const [query, setQuery] = useState("");
   const key = searchKey(query);
@@ -114,7 +137,7 @@ export default function SettingsScreen() {
         </Disclosure>
         <Disclosure title="Speech language" value={language().label} icon="chatbubble-outline" {...group("language")}>
           <SpeechLanguages current={profile.language} select={code=>{
-            endVoice(); change({language:code}); setSection("");
+            endVoice(); change({language:code,webVoice:undefined}); setSection("");
             scroll.current?.scrollTo({y:0,animated:false});
             speak(languages[code].label,{force:true,private:true});
           }}/>
@@ -146,13 +169,17 @@ export default function SettingsScreen() {
             </View>
             <Text style={type.sub}>Experimental. Start a new session while unlocked. Requires on-device recognition. While locked, say “Hey VICA” for the time or date. Background audio can be interrupted and uses battery. Say “stop listening” to end. A powered-off phone cannot listen.</Text>
           </>}
+          <SectionLabel>Pronounce VICA</SectionLabel>
+          <Choices<"Veeka"|"Vaika"> title="Pronounce VICA" value={profile.voiceName||"Veeka"}
+            items={[["Vee-ka","Veeka"],["Vai-ka","Vaika"]]} select={voiceName=>change({voiceName})}/>
+          {Platform.OS==="web"&&<WebVoices profile={profile} change={change}/>}
           <SectionLabel>Voice speed</SectionLabel>
           <Choices<number> title="Voice speed" value={profile.voiceRate}
             items={[["Slower", .85], ["Normal", 1], ["Faster", 1.15]]}
             select={voiceRate => change({ voiceRate })} />
           <PillButton kind="soft" height={52} label="Hear a sample"
             icon={<Ionicons name="volume-high" size={20} color={colors.cyan} />}
-            onPress={() => speak(languages[profile.language]?.labels.yes[0] || "Hello, I’m VICA.",{intentional:true,force:true})} />
+            spokenLabel={false} onPress={() => speak(profile.language==="en"?"Hi, I’m VICA. I’m here, and I’m listening.":languages[profile.language]?.labels.yes[0] || "Hello, I’m VICA.",{intentional:true,force:true,private:true})} />
           <Text style={type.sub}>VICA listens again after each reply. Say “stop listening” to finish. Your speech service may process audio online.</Text>
         </Disclosure>
         <Disclosure title="Vibration and alerts" icon="notifications-outline" {...group("alerts")}>

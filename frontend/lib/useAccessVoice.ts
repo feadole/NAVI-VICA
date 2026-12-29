@@ -107,7 +107,7 @@ export function useAccessVoice(command:(value:string)=>void, display:(value:stri
       return;
     }
     active.current = true;
-    announceStart.current = announceButtons() ? welcome ? "Hello, I’m VICA. I’m listening." : "Microphone on." : "";
+    announceStart.current = announceButtons() ? welcome ? "Hi, I’m VICA. I’m here, and I’m listening." : "I’m listening." : "";
     failures.current = 0;
     setPhase("connecting");
     const id = generation.current;

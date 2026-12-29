@@ -3,6 +3,7 @@ import * as Speech from "expo-speech";
 import { AccessibilityInfo, Platform } from "react-native";
 import { getState } from "./store";
 import { language } from "./languages";
+import { clips, preferredVoice, voiceText } from "./voicePlayback";
 
 type Options = {
   control?: boolean; locale?: string; rate?: number; onDone?: () => void; onError?: () => void; onStopped?: () => void;
@@ -23,6 +24,7 @@ type Playback = {
   pendingControl?: string;
   timer?: ReturnType<typeof setTimeout>;
   utterance?: SpeechSynthesisUtterance;
+  recording?: HTMLAudioElement;
 };
 let current: Playback | null = null;
 let last = "";
@@ -87,29 +89,38 @@ export const isSpeaking = () => !!current;
 export const lastSpoken = () => last;
 export const speechLanguage = () => language().tts;
 
-function mobileWebSpeech() {
-  if (Platform.OS !== "web" || typeof window === "undefined" || !window.SpeechSynthesisUtterance) return;
+let mobilePlayer: HTMLAudioElement | undefined;
+function isAppleMobile() {
+  if (Platform.OS !== "web" || typeof window === "undefined") return false;
   // iPadOS may request desktop sites and report itself as a Mac.
   const { userAgent, maxTouchPoints } = window.navigator;
-  if (/iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) {
-    return window.speechSynthesis;
-  }
+  return /iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 }
 
 // WebKit can reject speech first requested after an asynchronous camera scan
 // or voice turn. Prime it during a real gesture, without starting the mic or
 // adding a blank message to the conversation.
 export function mountSpeechActivation() {
-  const synth = mobileWebSpeech();
-  if (!synth) return;
+  if (!isAppleMobile()) return;
+  const synth = window.speechSynthesis;
   const gestures = ["touchend", "click", "keydown"];
   function remove() {
     gestures.forEach(name => document.removeEventListener(name, activate, true));
   }
   function activate(event: Event) {
-    if (!feedback || !event.isTrusted || !synth || current || synth.speaking || synth.pending) return;
+    if (!feedback || !event.isTrusted || current || synth?.speaking || synth?.pending) return;
     if (event.type === "keydown" && !["Enter", " "].includes((event as KeyboardEvent).key)) return;
     try {
+      // Safari grants playback per media element. A 10 ms silent PCM frame
+      // during the gesture keeps the same element usable on later voice turns.
+      if (!mobilePlayer && typeof Audio !== "undefined") {
+        const player = new Audio("data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==");
+        mobilePlayer = player;
+        void player.play().catch(() => {
+          if (player === mobilePlayer && player.src.startsWith("data:")) mobilePlayer = undefined;
+        });
+      }
+      if (!synth || !window.SpeechSynthesisUtterance) { remove(); return; }
       if (synth.paused) synth.resume();
       const silent = new SpeechSynthesisUtterance(" ");
       silent.volume = 0;
@@ -123,6 +134,14 @@ export function mountSpeechActivation() {
 
 function release(item: Playback) {
   clearTimeout(item.timer);
+  const audio = item.recording;
+  if (audio) {
+    item.recording = undefined;
+    audio.onplaying = audio.onerror = audio.onended = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }
   const u = item.utterance;
   if (u) {
     u.onstart = u.onend = u.onerror = null;
@@ -158,18 +177,24 @@ export function speak(text: string, options: Options = {}) {
   stop();
   if (!options.private) last = line;
   const quiet = !feedback && !options.intentional;
+  const profile = getState().profile;
+  const locale = options.locale || speechLanguage();
+  const control = pressed;
+  pressed = "";
+  const full = control && !line.toLowerCase().startsWith(control.toLowerCase()) ? control + ". " + line : line;
+  const clip = Platform.OS === "web" && typeof Audio !== "undefined" && /^en(?:[-_]|$)/i.test(locale)
+    && !profile.webVoice && !(profile.voiceName==="Vaika" && /\bVICA\b/i.test(full)) ? clips.get(full) : undefined;
   const canPlay = !quiet && !options.silent && (options.force || getState().profile.voiceReplies !== false || !!options.onDone)
-    && (Platform.OS !== "web" || !!globalThis.speechSynthesis);
+    && (Platform.OS !== "web" || !!globalThis.speechSynthesis || !!clip);
   const item: Playback = { options };
   current = item;
   listeners.forEach(fn => fn({ text: line, playing: canPlay, control: options.control, private: !!options.private }));
   if (!canPlay) { finish(quiet ? "onDone" : "onError"); return; }
   const rate = options.rate ?? getState().profile.voiceRate ?? 1;
-  const synth = mobileWebSpeech();
+  const synth = Platform.OS === "web" && typeof window !== "undefined" && window.SpeechSynthesisUtterance
+    ? window.speechSynthesis : undefined;
   // Split at word boundaries so long replies also play on Android and Safari.
-  const control = pressed;
-  pressed = "";
-  let rest = control && !line.toLowerCase().startsWith(control.toLowerCase()) ? control + ". " + line : line;
+  let rest = voiceText(full,profile.voiceName);
   function next() {
     if (item !== current) return;
     if (!rest) { finish("onDone"); return; }
@@ -196,7 +221,9 @@ export function speak(text: string, options: Options = {}) {
         // so a stopped or timed-out turn cannot advance the next one.
         const u = new SpeechSynthesisUtterance(chunk);
         item.utterance = u;
-        u.lang = options.locale || speechLanguage();
+        u.lang = locale;
+        const voice = preferredVoice(synth.getVoices?.() ?? [], locale, profile.webVoice);
+        if(voice)u.voice=voice;
         u.rate = rate;
         u.onstart = started;
         u.onend = next;
@@ -214,6 +241,36 @@ export function speak(text: string, options: Options = {}) {
         onError: () => { if (current === item) finish("onError"); },
       });
     } catch { if (item === current) finish("onError", !!synth); }
+  }
+  // Keep the clip inside the same playback lifecycle as dynamic speech.
+  // An old promise or audio event must never finish a newer interaction.
+  if(clip) {
+    try {
+      const audio = mobilePlayer ?? new Audio();
+      audio.src = "/voice/" + clip + ".mp3";
+      item.recording = audio;
+      audio.playbackRate = rate;
+      let started = false;
+      function fallback() {
+        if(item !== current || item.recording !== audio)return;
+        release(item);
+        if(started || !globalThis.speechSynthesis)finish("onError", true);
+        else next();
+      }
+      audio.onended = () => {
+        if(item === current && item.recording === audio)finish("onDone");
+      };
+      audio.onplaying = () => {
+        if(started || item !== current || item.recording !== audio)return;
+        started = true;
+        clearTimeout(item.timer);
+        item.timer = setTimeout(fallback, 12000 / rate);
+      };
+      audio.onerror = fallback;
+      item.timer = setTimeout(fallback, 2300);
+      audio.play().catch(fallback);
+      return;
+    } catch {release(item);}
   }
   next();
 }

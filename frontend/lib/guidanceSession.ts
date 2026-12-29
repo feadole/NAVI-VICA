@@ -82,7 +82,7 @@ export function useWalkingGuide() {
   const end = useCallback((announce = true) => {
     clear();
     setSession(undefined);
-    if (announce) speak("Guidance stopped. Back to the route preview.", { force:true, private:true });
+    if (announce) speak("I’ve stopped the directions.", { force:true, private:true });
   }, [clear]);
 
   useFocusEffect(useCallback(() => {

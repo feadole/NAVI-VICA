@@ -4,7 +4,7 @@ import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { createClient, type Session } from "@supabase/supabase-js";
-import { authConfiguration, configuredProviders, readCallback, type SocialProvider } from "./authCore";
+import { authConfiguration, googleWebClient, configuredProviders, readCallback, type SocialProvider } from "./authCore";
 import { deviceAuth } from "./deviceAccount";
 import { authenticatePasskey } from "./passkey";
 import { importPrevious, loginAddress } from "./legacyImport";
@@ -18,6 +18,8 @@ const config = authConfiguration(
   (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "").trim(),
 );
 export const authConfigured = !!config;
+// A connected deployment always keeps its existing Supabase identities.
+export const directGoogle = web && !config ? googleWebClient(process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID || "") : "";
 export const smsConfigured = authConfigured && process.env.EXPO_PUBLIC_PHONE_AUTH === "sms";
 export const socialProviders = configuredProviders(process.env.EXPO_PUBLIC_AUTH_PROVIDERS ?? "google");
 
@@ -251,6 +253,18 @@ export async function verifyPhoneCode(phone:string,token:string) {
   update(data.session);
 }
 
+export async function googleIdentity(credential:string, nonce:string) {
+  if(!directGoogle || account || !web)throw new Error();
+  const request = ++revision;
+  announce("");
+  const {googleProfile}=await import("./verifiedGoogle");
+  const profile=await googleProfile(credential,directGoogle,nonce);
+  if(request!==revision || getAccount())return;
+  watchDeviceLock(profile.id);
+  account=profile;
+  announce("");
+}
+
 export async function socialAuth(provider: SocialProvider) {
   if (!client || !socialProviders.includes(provider) || browserOpen) throw new Error();
   announce("");
@@ -280,7 +294,7 @@ export async function socialAuth(provider: SocialProvider) {
 
 export async function signOut(switching = false) {
   ++revision;
-  if (account?.vault) {
+  if (account?.vault || account?.id.startsWith("google-web:")) {
     stopWatching?.();
     if (web) {
       try { localStorage.setItem(lockKey(account.id), String(Date.now())); }

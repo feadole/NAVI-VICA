@@ -140,7 +140,7 @@ function openTurn() {
         errors = 0;
         if (stopListening(commandText(conversationRequest(text)))) {
           endVoice("Microphone off.");
-          speak("Microphone off.", {private:true,force:true});
+          speak("I’ve turned the mic off.", {private:true,force:true});
           return;
         }
         // A foreground session is a conversation until stopped, even after
@@ -183,8 +183,8 @@ export async function startVoice(fromButton = false, greet = false) {
       update({lock,notice:lock ? "" : "Screen-off speech unavailable. Keep VICA open."});
     }
     if (token === turn) {
-      if (greet) speak("I’m listening. How can I help?",{force:true});
-      else if (fromButton && announceButtons()) speak("Microphone on.", { force:true, private:true, control:true });
+      if (greet) speak("I’m listening.",{force:true});
+      else if (fromButton && announceButtons()) speak("I’m listening.", { force:true, private:true, control:true });
       else openTurn();
     }
   } catch { if (token === turn) lost("not-allowed"); }
@@ -205,7 +205,7 @@ export function pressMic() {
     else openTurn();
   } else if (state.enabled || state.busy) {
     endVoice("Microphone off.");
-    if (announceButtons()) speak("Microphone off.", {force:true,private:true,control:true});
+    if (announceButtons()) speak("I’ve turned the mic off.", {force:true,private:true,control:true});
   }
   else void startVoice(true);
 }
@@ -237,13 +237,13 @@ export async function send(raw:string, byVoice = false) {
     return;
   }
   if (stopListening(cmd)) {
-    endVoice("Microphone off."); editDraft(""); speak("Microphone off.", {force:byVoice}); return;
+    endVoice("Microphone off."); editDraft(""); speak("I’ve turned the mic off.", {force:byVoice}); return;
   }
   if (foreground && startListening(cmd)) {
     append("me",text);
     if (!byVoice) editDraft("");
     if (!state.enabled) await startVoice(false,true);
-    else speak("I’m listening. How can I help?",{force:true});
+    else speak("I’m listening.",{force:true});
     return;
   }
   update({busy:true,phase:"thinking",preview:"",notice:"",...(!byVoice ? {draft:""} : {})});

@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 import {
-  ActivityIndicator, BackHandler, Keyboard, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, BackHandler, Keyboard, Linking, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
@@ -10,6 +10,7 @@ import { Disclosure } from "../components/Disclosure";
 import { askingDistance, choiceIndex, guidanceSummary, range, routeDistance, sayDistance, startsGuidance } from "../lib/guidance";
 import { currentPosition, useGuidanceCommands, useWalkingGuide } from "../lib/guidanceSession";
 import { Card, Row, ScreenHeader, PillButton, SectionLabel } from "../components/ui";
+import { useMapReview } from "../components/MapReview";
 import { RouteTrace } from "../components/RouteTrace";
 import { colors, font, space, type } from "../theme";
 import { directionsBetween, mapLink, takeWalkRequest } from "../lib/directions";
@@ -167,7 +168,7 @@ export default function WalkScreen() {
     }
     if (!replanning) setOrigin(start);
     if (start && pharmacy) {
-      const label = "Comparing walking times to nearby pharmacies…";
+      const label = "I’ll check which pharmacy is quickest to walk to.";
       setBusy(label);
       speak(label);
       let ranked: NearbyPlace[] = [];
@@ -289,21 +290,24 @@ export default function WalkScreen() {
   const step = walk?.steps[index];
   const gap = walk && target && origin ? mapGap(origin, target, walk) : "";
 
-  async function handoff(voice = false) {
-    if (!request) return;
-    pause(false);
+  const { ask, handle, card, cancel: cancelMap } = useMapReview();
+  function handoff(provider = request?.provider) {
+    if (!request || !provider) return;
+    if (session?.active) pause(false);
+    scroll.current?.scrollTo({ y: 0, animated: false });
     try {
-      // Share a pair of pins only from the user's confirmed route. On failure,
-      // share just the search, never a partial start or previous GPS fix.
-      const url = stage === "route" && origin && target
-        ? directionsBetween(request.provider, coords(origin), coords(target))
-        : mapLink(request.provider, request.destination);
-      speak("Opening " + request.provider + ". Live guidance is off.");
-      // Speech events do not count as user gestures for browser popup rules.
-      if (voice && Platform.OS === "web") { window.location.assign(url); return; }
-      await Linking.openURL(url);
+      // Only offer the two planned pins. Never send live GPS updates or
+      // expose partial results, stale fixes or previous route coordinates.
+      const route = stage === "route" && origin && target ? { origin, target } : undefined;
+      ask({
+        provider,
+        summary: route ? "Walk from " + route.origin.name + " to " + route.target.name : "Find " + request.destination,
+        detail: (session?.active ? "Guidance paused. " : "") + "I’ll share " +
+          (route ? "the planned starting point and destination" : "only the destination") + " with " + provider + ".",
+        url: route ? directionsBetween(provider, coords(route.origin), coords(route.target)) : mapLink(provider, request.destination),
+      });
     } catch {
-      report("Couldn’t open the map app. Try another provider in Navigate.");
+      report("I couldn’t use that address. Try a shorter place name and city in Navigate.");
     }
   }
   const title = stage === "start" ? "Plan a walk" : stage === "route" ? "Walking route"
@@ -321,15 +325,18 @@ export default function WalkScreen() {
   }
 
   useGuidanceCommands(text => {
+    if (handle(text)) return true;
     if (!request) return false;
     if (session?.finished && /^(?:done|finish|go back|close|end walk)$/i.test(text)) {
       router.dismissTo("/navigate");
       return true;
     }
     if (/^(?:back|go back)$/i.test(text)) { back(); return true; }
-    if (!current.current && (stage === "route" || error) &&
-        (/^open (?:the )?maps?(?: app)?$/i.test(text) || text.toLowerCase() === "open " + request.provider.toLowerCase())) {
-      void handoff(true);
+    const google = /^(?:(?:open|use|switch to|show)(?: (?:this|route|this route|it))? (?:in |on )?)?google maps?$/i.test(text);
+    const preferred = (stage === "route" || error) &&
+      (/^open (?:the )?maps?(?: app)?$/i.test(text) || text.toLowerCase() === "open " + request.provider.toLowerCase());
+    if (!current.current && (google || preferred)) {
+      handoff(google ? "Google Maps" : request.provider);
       return true;
     }
     const repeat = /^(?:repeat|read again|repeat that|say that again|repeat step|repeat directions|what can i say)$/i.test(text);
@@ -398,8 +405,8 @@ export default function WalkScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-      <ScreenHeader title={title} onBack={back} />
-      {session && stage === "route" && (
+      <ScreenHeader title={title} onBack={card ? cancelMap : back} />
+      {!card && session && stage === "route" && (
         <View style={styles.sessionControls}>
           <PillButton style={styles.flex} height={50} label={session.finished ? "Done" : session.active ? "Pause" : "Resume"}
             onPress={() => session.finished ? router.dismissTo("/navigate") : session.active ? pause() : follow()} />
@@ -409,7 +416,7 @@ export default function WalkScreen() {
       )}
       <ScrollView ref={scroll} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.body}>
-        {!request ? (
+        {card ?? (!request ? (
           <PillButton label="Choose a destination" onPress={() => router.replace("/navigate")} />
         ) : (
           <>
@@ -495,14 +502,14 @@ export default function WalkScreen() {
                     </Card>
                   </>
                 )}
+                <PillButton label="Open in Google Maps" kind="outline" height={50} onPress={() => handoff("Google Maps")} />
                 <PillButton label="Replan" kind="soft" onPress={replan} />
                 <Disclosure title="Route overview" icon="navigate-outline" scroll={scroll}
                   open={overview} onToggle={() => setOverview(!overview)}>
                   <RouteTrace path={walk.path} step={session?.progress ? walk.steps[session.progress.next].point : step.point}
                     position={session?.progress?.position} />
-                  <Text style={type.sub}>{session?.progress ? "Blue marks your position. Green marks the next step. " : ""}
-                    Opening {request.provider} shares the start and destination.</Text>
-                  <PillButton label={"Open in " + request.provider} kind="outline" onPress={() => handoff()} />
+                  {session?.progress && <Text style={type.sub}>Blue marks your position. Green marks the next step.</Text>}
+                  {request.provider !== "Google Maps" && <PillButton label={"Open in " + request.provider} kind="outline" onPress={() => handoff()} />}
                 </Disclosure>
               </>
             ) : (
@@ -522,7 +529,7 @@ export default function WalkScreen() {
               <PillButton label={"Open " + request.provider} kind="outline" onPress={() => handoff()} />
             </>}
           </>
-        )}
+        ))}
         <Pressable accessibilityRole="link" style={{ paddingVertical: 14 }}
           onPress={() => Linking.openURL("https://www.openstreetmap.org/copyright").catch(() => setError("Visit openstreetmap.org/copyright for map credits."))}>
           <Text style={[type.sub, styles.center, { textDecorationLine: "underline" }]}>© OpenStreetMap contributors · Photon · routing.openstreetmap.de</Text>

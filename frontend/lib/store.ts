@@ -20,6 +20,8 @@ export type Profile = {
   firstTool?: string;
   fallDetectionEnabled?: boolean;
   voiceReplies?: boolean;
+  voiceName?: "Veeka" | "Vaika";
+  webVoice?: string;
   announceButtons?: boolean;
   hapticFeedback?: boolean;
   impactAlerts?: boolean;

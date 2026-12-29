@@ -25,7 +25,7 @@ const no = /^(?:no|nope|incorrect|change it|try again|start over|that's wrong|th
 export function accessCommand(state:AccessState, raw:string, options:AccessOptions):AccessTurn {
   const clean = raw.trim().replace(/[’‘]/g,"'").replace(/[.!?,]+$/,"");
   const words = clean.toLowerCase().replace(/[,?!.:]/g," ").replace(/\s+/g," ").trim()
-    .replace(/^(?:(?:hey|hello|hi) )?(?:(?:navi |navy )?(?:vica|vika|vicky|vicar|veeka|vicka))\b */,"")
+    .replace(/^(?:(?:hey|hello|hi) )?(?:(?:navi[ -]|navy[ -])?(?:vica|vika|vicky|vicar|ve{2,3}[ -]?[ck]a|vai[ -]?[ck]a|vy[ -]?[ck]a|vicka))\b */,"")
     .replace(/^(?:please |could you |can you |would you )/,"").trim();
   const turn = (reply:string,patch:Partial<AccessState> = {},action?:AccessTurn["action"]):AccessTurn =>
     ({reply,next:{...state,...patch},action});
@@ -44,6 +44,7 @@ export function accessCommand(state:AccessState, raw:string, options:AccessOptio
     return turn("If you’re in danger, use your phone’s Emergency SOS or call local emergency services now. I haven’t placed a call.");
   if (/^(?:forgot (?:my )?password|reset (?:my )?password)$/.test(words))
     return turn("Device passwords can’t be reset by email. Try your password manager or a device sign-in you’ve already set up.");
+  if (/\bgoogle maps?\b/.test(words)) return turn("Sign in first, then ask me to open Google Maps.");
   if (words==="google" || /\bgoogle\b/.test(words) && /\b(?:use|with|through|sign|log|continue|google login)\b/.test(words))
     return options.google ? turn("Opening Google sign-in.",initialAccess,"google")
       : turn("Google sign-in isn’t connected here. " + hint);
@@ -72,7 +73,7 @@ export function accessCommand(state:AccessState, raw:string, options:AccessOptio
   if (/\b(help|help me|i need help|assist me|what can you do|what do i do|how does this work|what should i say|i'm stuck)\b/.test(words))
     return turn("I’m here to help. " + repeat + (state.step==="welcome"?" Once signed in, you can use live captions, read text or plan a route.":""));
   if (!words || /^(?:(?:hey|hello|hi|hiya|hey there|hello there|hi there|good morning|good evening|are you there|can you hear me|how are you) ?)+$/.test(words))
-    return turn("Hello, I’m here. " + repeat);
+    return turn(state.step==="welcome"?"Hi, I’m VICA. Would you like to sign in or create an account?":"I’m here. " + repeat);
   if (/\b(?:navigate|navigation|directions|pharmacy|read this|read text|open|camera|look around|medicines|reminders|chat|navi ?b[iy]?)\b/.test(words))
     return turn("I can help with that once you sign in. " + repeat);
   if (state.step === "checkName") {

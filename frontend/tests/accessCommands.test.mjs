@@ -12,6 +12,8 @@ test("greetings, ordinary help and signed-out commands get a usable prompt",()=>
     assert.match(step(word).reply,/sign (me )?in/);
   assert.match(step("Use Google").reply,/isn’t connected/);
   assert.equal(step("Sign in with Google",initialAccess,{google:true}).action,"google");
+  assert.equal(step("Hey Vai-ka, use Google Maps",initialAccess,{google:true}).action,undefined);
+  assert.match(step("Hey Vee-ka").reply,/Hi, I’m VICA/);
   assert.match(step("I can't breathe").reply,/emergency services/);
 });
 test("enrollment verifies identity only after confirming the name",()=>{

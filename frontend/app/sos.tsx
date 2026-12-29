@@ -11,7 +11,8 @@ import { colors, font, radius, space, type } from "../theme";
 import { Card, PillButton, ScreenHeader, SectionLabel } from "../components/ui";
 import { getState, setState, subscribe, uid } from "../lib/store";
 import { speak } from "../lib/speech";
-import { confirmCall, contactNumber, dismissCall, focusContacts, type CallOffer } from "../lib/contactVoice";
+import { EmergencyDialer, openEmergencyPhone } from "../components/EmergencyDialer";
+import { confirmCall, contactNumber, dismissCall, emergencyFallback, focusContacts, handleContactRequest, type CallOffer } from "../lib/contactVoice";
 
 export default function SosScreen() {
   const { contacts } = useSyncExternalStore(subscribe, getState);
@@ -37,10 +38,10 @@ export default function SosScreen() {
     setBusy(false); setPin(null); setError(""); setNotice("");
   }, []);
 
-  const openPhone = useCallback(async (raw: string, method: "tel" | "sms", emergency = false) => {
+  const openPhone = useCallback(async (raw: string, method: "tel" | "sms") => {
     cancel();
     const id = request.current;
-    const number = emergency && raw === "112" ? "112" : contactNumber(raw);
+    const number = contactNumber(raw);
     if (!number) return setError("Check the number and add this person again with a full phone number.");
     setNotice(method === "tel" ? "Opening the phone app. Check the number there."
       : "Opening Messages. Write and send your text there.");
@@ -67,17 +68,28 @@ export default function SosScreen() {
         }
       },
       dial(number) { void openPhone(number, "tel"); },
+      dialEmergency(number) {
+        cancel();
+        const id = request.current;
+        setNotice("Complete the call to " + number + " on your phone. " + emergencyFallback);
+        void openEmergencyPhone(number).catch(()=>{
+          if(id!==request.current)return;
+          setError("I couldn’t open your dialer. Call your local emergency number directly or use Emergency SOS.");
+          speak(emergencyFallback);
+        });
+      },
     });
     const state = AppState.addEventListener("change", value => { if (value !== "active") dismissCall(); });
     return () => { request.current++; state.remove(); blur(); };
-  }, [openPhone]));
+  }, [openPhone,cancel]));
 
   useEffect(() => {
     if (!offer) return;
     const expiry = setTimeout(() => {
       dismissCall(offer);
-      setNotice("That request expired. Choose a saved contact to try again.");
-    }, 60000);
+      setNotice(offer.emergency ? "This request expired. Call your local emergency number directly." :
+        "That request expired. Choose a saved contact to try again.");
+    }, offer.emergency ? Math.max(0,offer.emergency.expires - Date.now()) : 60000);
     return () => clearTimeout(expiry);
   }, [offer]);
 
@@ -149,7 +161,7 @@ export default function SosScreen() {
       {!!(error || notice) && <Text accessibilityRole={error ? "alert" : "text"} accessibilityLiveRegion="polite"
         style={[styles.notice, error ? styles.error : type.bodyBold]}>{error || notice}</Text>}
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        {offer && <Card style={styles.card}>
+        {offer && !offer.emergency && <Card style={styles.card}>
           <SectionLabel>My people</SectionLabel>
           <Text style={type.bodyBold} accessibilityLiveRegion="polite">
             {offer.choices.length ? "Check the person and number, then open the dialer or cancel." : offer.prompt}
@@ -179,13 +191,13 @@ export default function SosScreen() {
             }
           }} />
         </Card>}
-        <Card style={[styles.card, { backgroundColor: colors.redFaint, borderColor: colors.redSoft }]}>
-          <PillButton label="Call 112" kind="red" height={64}
-            icon={<Ionicons name="call" size={24} color={colors.white} />}
-            onPress={() => openPhone("112", "tel", true)} />
-          <Text style={{ ...type.body, textAlign: "center" }}>Use 112 where supported, or dial your local emergency number directly.</Text>
-          <Text style={{ ...type.sub, textAlign: "center" }}>Calling does not share a pin with your contacts.</Text>
-        </Card>
+        <EmergencyDialer typed offer={offer?.emergency} onCommand={text=>{
+          const message = handleContactRequest(text,"/sos");
+          if (message) {
+            if (text === "cancel call") setNotice(message);
+            speak(message);
+          }
+        }}/>
         <Card style={styles.card}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }}
             onPress={() => setShowHelp(value => !value)} style={styles.row}>

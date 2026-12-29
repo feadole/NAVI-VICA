@@ -22,6 +22,21 @@ Device sign-in works without a cloud service. An email address or full internati
 
 The registry uses IndexedDB in a secure browser context or SecureStore on native devices. Each account stores a random data key and name inside an encrypted envelope. A salted password derivation uses PBKDF2-HMAC-SHA256 with 600,000 iterations. The app encrypts the envelope and profile records with AES-256-GCM using independent keys and fresh nonces. Unlocked keys stay in memory. A failed read blocks profile access to prevent overwriting records with an empty state. A failed save shows an error and offers a retry before leaving.
 
+## Google sign-in for a web-only deployment
+
+Use this option if the deployment has no Supabase project. For a connected project, use the Supabase provider setup below. That configuration takes precedence so existing accounts keep their identities.
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), set up the app branding and audience. Create an OAuth client of type **Web application**. If the project is in testing, allow the intended testers. Follow the [Google Identity Services setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).
+2. In **Authorized JavaScript origins**, add the exact HTTPS origin of the trusted site, such as `https://your-preview.example`. Include the port for local development. Omit paths, wildcards and trailing slashes. Different deployment URLs need separate entries. For Vercel, use the stable review branch alias and restrict who can update that branch.
+3. In the Preview environment, scope `EXPO_PUBLIC_GOOGLE_CLIENT_ID` to that branch and set it to the public ID ending in `.apps.googleusercontent.com`. Redeploy. For local testing, use the same variable in `frontend/.env.local` and restart the bundler. Never put a client secret in the web build.
+4. Use **Continue with Google** on the account screen, or say or type “Sign in with Google”. The browser may require the Google button instead of One Tap. Choose and approve the account in Google's interface. Voice commands cannot approve the prompt. The button appears only with a configured client.
+
+This mode loads Google's sign-in script and verifies the returned identity token using Google's public keys, the client ID, issuer, expiration, issue time, verified email and a fresh nonce for the current attempt. The app keeps the session in memory and discards the token. Sign in again after a reload. Google may retain its own browser session. **Switch account** locks the VICA profile.
+
+Google profiles use separate local app storage keyed by Google's subject ID. They do not inherit device-account encryption, share data across devices, unlock matching email profiles, authorize server access or trigger the Supabase notification worker. Avoid storing sensitive records on a shared browser. For protected server resources, verify credentials server-side with the connected identity provider.
+
+Google Maps links work independently of Google sign-in.
+
 ## Connect an existing project
 
 The web and native clients can use Supabase Auth. When configured, the app offers connected sign-in and a separate device account option. An existing connected session can be restored. Contacts, medicines, settings and readings remain local even for connected accounts. A verified identity does not transfer records between devices or merge local accounts. Cloud account profile records use ordinary app storage and do not use the device account password encryption.

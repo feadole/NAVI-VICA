@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 import {
-  ActivityIndicator, Keyboard, KeyboardAvoidingView, Linking, Platform,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform,
   ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -10,10 +10,11 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { Pressable } from "../components/Pressable";
 import { Disclosure } from "../components/Disclosure";
 import { colors, font, radius, space, type } from "../theme";
+import { useMapReview } from "../components/MapReview";
 import { ScreenHeader } from "../components/ui";
 import {
   isPlaceSearch, mapLink, takeNavigationRequest, prepareWalk, requestedDestination, requestedTransit,
-  supportsTransit, wantsNearestPharmacy, type MapMode, type MapsProvider,
+  googleMap, requestedGoogleMaps, supportsTransit, wantsNearestPharmacy, type MapMode, type MapsProvider,
 } from "../lib/directions";
 import { getState, setState } from "../lib/store";
 import { speak } from "../lib/speech";
@@ -23,7 +24,7 @@ import { startsGuidance } from "../lib/guidance";
 const appleBrowser = Platform.OS === "web" && typeof navigator !== "undefined" &&
   (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 const providers: MapsProvider[] = Platform.OS === "ios" || appleBrowser
-  ? ["Apple Maps", "Google Maps", "Yandex"]
+  ? ["Google Maps", "Apple Maps", "Yandex"]
   : ["Google Maps", "Yandex"];
 
 function transitPrompt(destination: string, provider: MapsProvider) {
@@ -139,30 +140,62 @@ export default function NavigateScreen() {
   const transit = mode === "transit";
   const [provider, setProvider] = useState<MapsProvider>(providers[0]);
   const [message, setMessage] = useState("");
-  const [opening, setOpening] = useState(false);
+  const { ask, handle, card, cancel } = useMapReview();
+  const walking = mode === "walking";
   const [panel, setPanel] = useState<Panel | null>(null);
   const field = useRef<TextInput>(null);
   const scroll = useRef<ScrollView>(null);
 
-  useFocusEffect(useCallback(() => {
-    const request = takeNavigationRequest();
-    if (!request) return;
-    const { destination, mode } = request;
+  const review = useCallback((maps: MapsProvider, value: string, travel: MapMode, find = false) => {
+    const place = value.trim();
+    const search = find || isPlaceSearch(place);
+    const spokenPlace = place === getState().profile.homeAddress ? "your saved home" : place;
+    const label = travel === "driving" ? "Driving" : travel === "transit" ? "Transit" : "Walking";
+    setMessage("");
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    try {
+      ask({
+        provider: maps,
+        summary: !place ? "Open Google Maps" : search ? "Search for " + spokenPlace : label + " directions to " + spokenPlace,
+        detail: !place ? "Your location settings in Google Maps apply."
+          : "I’ll share " + (search ? "this search" : "only the destination") + " with " + maps + ".",
+        url: place ? mapLink(maps, place, travel, find) : googleMap,
+      });
+    } catch {
+      const problem = "I couldn’t use that address. Try a shorter place name and city.";
+      speak(problem, {private:true});
+      setMessage(problem);
+    }
+  }, [ask]);
+
+  const receive = useCallback((request: NonNullable<ReturnType<typeof takeNavigationRequest>>) => {
+    const { destination, mode, google } = request;
+    const provider = google ? "Google Maps" : providers[0];
+    const address = getState().profile.homeAddress ?? "";
+    const value = isHome(destination) ? address : destination.trim();
     setMode(mode);
     setPanel(null);
-    setProvider(providers[0]);
-    const address = getState().profile.homeAddress ?? "";
-    setDest(isHome(destination) ? address : destination.trim());
+    setProvider(provider);
+    setDest(value);
     setEditing(isHome(destination) && !address);
     setDraft(address);
-    if (mode === "walking" && wantsNearestPharmacy(destination)) {
-      prepareWalk("nearest pharmacy", providers[0]);
-      router.push("/walk");
-    } else if (isHome(destination) && !address) speak("Home is not saved. Say home address followed by your full address.");
-    else if (mode === "transit") speak(transitPrompt(destination, providers[0]));
     setMessage("");
     scroll.current?.scrollTo({ y: 0 });
-  }, []));
+    if (isHome(destination) && !address) {
+      speak("Home is not saved. Say home address followed by your full address.");
+    } else if (google && (value || google === "map")) {
+      review("Google Maps", value, mode, google === "search");
+    } else if (mode === "walking" && wantsNearestPharmacy(destination)) {
+      prepareWalk("nearest pharmacy", provider);
+      router.push("/walk");
+    } else if (mode === "transit") speak(transitPrompt(destination, provider));
+    else if (google) speak("Where would you like to go? Say destination, then the address.");
+  }, [review]);
+
+  useFocusEffect(useCallback(() => {
+    const request = takeNavigationRequest();
+    if (request) receive(request);
+  }, [receive]));
 
   function editHome() {
     speak("Say home address followed by a full address, then say save home to confirm.");
@@ -199,56 +232,31 @@ export default function NavigateScreen() {
     if (isHome(value) && !home) return editHome();
     setDest(isHome(value) ? home : value);
     speak(next === "transit" ? transitPrompt(value === home && home ? "home" : value, maps)
+      : next === "driving" ? "Driving selected. Say open " + maps + " to review your destination."
       : "Walking selected. Say plan a walk.");
   }
 
-  const search = isPlaceSearch(dest);
-  async function openMaps(preview = false, maps = provider, voice = false) {
-    if (opening) return;
-    if (isHome(dest)) {
-      if (!home) return editHome();
-      setDest(home);
-      speak(transit && !preview ? transitPrompt("home", maps) : "Home selected. Say plan a walk.");
-      setMessage("");
-      return;
-    }
-    if (transit && !preview && (!dest.trim() || search)) {
-      const prompt = transitPrompt(dest, maps);
+  function openMaps(preview = false, maps = provider) {
+    const command = requestedGoogleMaps(dest);
+    if (command) return receive(command);
+    if (isHome(dest) && !home) return editHome();
+    const value = isHome(dest) ? home : dest.trim();
+    if (isHome(dest)) setDest(value);
+    if (!value && walking && !preview && maps === "Google Maps") return review(maps, "", mode);
+    if (!value || (transit && !preview && isPlaceSearch(value))) {
+      const prompt = transit && !preview ? transitPrompt(value, maps) : "Enter a destination or choose a shortcut below.";
       speak(prompt);
       setMessage(prompt);
       field.current?.focus();
       scroll.current?.scrollTo({ y: 0 });
       return;
     }
-    if (!dest.trim()) {
-      speak("Say destination followed by a place, or choose a shortcut.");
-      field.current?.focus();
-      setMessage("Enter a destination or choose a shortcut below.");
-      scroll.current?.scrollTo({ y: 0 });
-      return;
-    }
     Keyboard.dismiss();
     if (preview) {
       setMode("walking");
-      prepareWalk(wantsNearestPharmacy(dest) ? "nearest pharmacy" : dest.trim(), maps);
+      prepareWalk(wantsNearestPharmacy(value) ? "nearest pharmacy" : value, maps);
       router.push("/walk");
-      return;
-    }
-    setOpening(true);
-    setMessage("");
-    try {
-      speak("Opening " + maps + (transit ? " for transit directions." : "."));
-      const url = mapLink(maps, dest, mode);
-      // A voice command does not confer browser permission to open a popup.
-      if (voice && Platform.OS === "web") window.location.assign(url);
-      else await Linking.openURL(url);
-    } catch {
-      speak("Couldn’t open the map. Choose another map or check your internet connection.");
-      setMessage(`Couldn’t open ${maps}. Choose another map or check your internet connection.`);
-      scroll.current?.scrollTo({ y: 0 });
-    } finally {
-      setOpening(false);
-    }
+    } else review(maps, value, mode);
   }
 
   function selectDestination(value: string, title?: string) {
@@ -258,10 +266,21 @@ export default function NavigateScreen() {
     scroll.current?.scrollTo({ y: 0 });
     setMessage("");
     Keyboard.dismiss();
-    speak(transit ? transitPrompt(title || value, provider) : (title || value) + " selected. Say plan a walk or transit.");
+    speak(transit ? transitPrompt(title || value, provider)
+      : walking ? (title || value) + " selected. Say plan a walk or open " + provider + "."
+      : "Say open " + provider + " to review driving directions.");
   }
 
   useGuidanceCommands(text => {
+    if (handle(text)) return true;
+    const google = requestedGoogleMaps(text);
+    if (google) {
+      if (google.google === "map" && !editing && dest.trim()) {
+        setProvider("Google Maps");
+        openMaps(false, "Google Maps");
+      } else receive(google);
+      return true;
+    }
     if (editing) {
       const address = text.match(/^(?:my )?(?:home )?address(?: is)? (.+)$/i);
       if (address) {
@@ -281,7 +300,7 @@ export default function NavigateScreen() {
       router.push("/walk");
       return true;
     }
-    if (!transit && /^(?:open |show |list )?(?:quick places|shortcuts)$/i.test(text)) {
+    if (walking && /^(?:open |show |list )?(?:quick places|shortcuts)$/i.test(text)) {
       setPanel("Quick places");
       speak("Choose home, pharmacy, bus stop, groceries, park or hospital.");
       return true;
@@ -299,6 +318,7 @@ export default function NavigateScreen() {
     const requested = requestedTransit(text);
     if (requested !== null) { selectMode("transit", requested || dest); return true; }
     if (/^(?:walk|walking|walking mode|on foot)$/i.test(text)) { selectMode("walking"); return true; }
+    if (/^(?:drive|driving|driving mode|by car)$/i.test(text)) { selectMode("driving"); return true; }
     const external = text.match(/^(use|open) (apple maps|google maps|yandex(?: maps)?)$/i);
     if (external) {
       const maps = providers.find(p => external[2].toLowerCase().startsWith(p.toLowerCase()));
@@ -306,20 +326,22 @@ export default function NavigateScreen() {
         speak("That map isn’t available here. Say use " + providers[0] + ".");
       } else {
         setProvider(maps);
-        if (external[1].toLowerCase() === "open") void openMaps(false, maps, true);
+        if (external[1].toLowerCase() === "open") openMaps(false, maps);
         else speak(transit ? transitPrompt(dest === home && home ? "home" : dest, maps)
           : maps + " selected. Say open " + maps + " to share this destination, or plan a walk.");
       }
       return true;
     }
-    if (transit) {
+    if (!walking) {
       if (/^(?:repeat|where to|what can i say|plan (?:a )?route|open maps|start navigation)$/i.test(text)) {
-        speak(transitPrompt(dest === home && home ? "home" : dest, provider));
+        speak(transit ? transitPrompt(dest === home && home ? "home" : dest, provider)
+          : "Say destination, then an address, or say open " + provider + " for driving directions.");
         return true;
       }
     }
+    if (!walking && startsGuidance(text)) { openMaps(); return true; }
     if (startsGuidance(text) || /^(?:plan (?:a |my |the )?(?:walk|route)|preview (?:the )?(?:walk|route)|start (?:navigation|guidance))$/i.test(text)) {
-      void openMaps(true);
+      openMaps(true);
       return true;
     }
     if (/^(?:set|edit|change) (?:my )?home(?: address)?$/i.test(text)) { editHome(); return true; }
@@ -339,22 +361,22 @@ export default function NavigateScreen() {
     return true;
   });
 
-  const action = opening ? "Opening…" : isHome(dest) ? (home ? "Show home address" : "Set home address")
-    : "Open " + provider;
+  const action = isHome(dest) && !home ? "Set home address" : "Open " + provider;
   const mapAction = (
-    <Pressable accessibilityRole="button" accessibilityLabel={action} accessibilityState={{ busy: opening }} disabled={opening}
-      onPress={() => openMaps()} style={({ pressed }) => [styles.action, !transit && styles.external, pressed && styles.pressed]}>
-      <Ionicons name={transit ? "bus" : search ? "search" : "walk"} size={23} color={transit ? colors.white : colors.terraDeep} />
-      <Text style={[type.button, { flexShrink: 1, color: transit ? colors.white : colors.terraDeep }]}>{action}</Text>
-      <Ionicons name="open-outline" color={transit ? colors.white : colors.terraDeep} size={20} />
+    <Pressable accessibilityRole="button" accessibilityLabel={action}
+      onPress={() => openMaps()} style={({ pressed }) => [styles.action, walking && styles.external, pressed && styles.pressed]}>
+      <Ionicons name={transit ? "bus" : "navigate-outline"} size={23} color={walking ? colors.terraDeep : colors.white} />
+      <Text style={[type.button, { flexShrink: 1, color: walking ? colors.terraDeep : colors.white }]}>{action}</Text>
+      <Ionicons name="open-outline" color={walking ? colors.terraDeep : colors.white} size={20} />
     </Pressable>
   );
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <ScreenHeader title="Navigate" onBack={() => router.canGoBack() ? router.back() : router.replace("/home")} />
+      <ScreenHeader title="Navigate" onBack={card ? cancel : () => router.canGoBack() ? router.back() : router.replace("/home")} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView ref={scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {card ?? <>
           <View style={styles.hero}>
             <RouteArt />
             <Text accessibilityRole="header" style={styles.heading}>{editing ? "Home" : "Where to?"}</Text>
@@ -367,7 +389,7 @@ export default function NavigateScreen() {
                 placeholderTextColor={colors.muted}
                 value={editing ? draft : dest}
                 onChangeText={(text) => { setMessage(""); if (editing) setDraft(text); else setDest(text); }}
-                onSubmitEditing={() => editing ? saveHome(draft) : openMaps(!transit)}
+                onSubmitEditing={() => editing ? saveHome(draft) : openMaps(walking)}
                 autoCapitalize="words"
                 returnKeyType={editing ? "done" : "go"}
                 style={styles.input}
@@ -379,9 +401,9 @@ export default function NavigateScreen() {
                 </Pressable>
               )}
             </View>
-            {(editing || transit) && <Text style={styles.caption}>
+            {(editing || !walking) && <Text style={styles.caption}>
               {editing ? "Saved on this device. Anyone using this profile can see the address."
-                : "Open " + provider + " to share the destination and check transit routes."}
+                : "Open " + provider + " to review " + (transit ? "transit" : "driving") + " directions."}
             </Text>}
           </View>
           {!!message && <Text accessibilityRole="alert" style={styles.error}>{message}</Text>}
@@ -400,22 +422,23 @@ export default function NavigateScreen() {
           ) : (
             <>
               <View style={styles.providers}>
-                {(["walking", "transit"] as const).map(item => (
-                  <Pressable key={item} accessibilityRole="button" accessibilityLabel={item === "transit" ? "Transit" : "Walking"} accessibilityState={{ selected: mode === item }}
+                {(["walking", "transit", "driving"] as const).map(item => (
+                  <Pressable key={item} accessibilityRole="button" accessibilityLabel={item === "transit" ? "Transit" : item === "driving" ? "Driving" : "Walking"} accessibilityState={{ selected: mode === item }}
                     onPress={() => selectMode(item)} style={[styles.provider, mode === item && styles.selected]}>
                     <Text style={[styles.placeLabel, mode === item && { color: colors.terraDeep }]}>
-                      {item === "transit" ? "Transit" : "Walking"}
+                      {item === "transit" ? "Transit" : item === "driving" ? "Driving" : "Walking"}
                     </Text>
                   </Pressable>
                 ))}
               </View>
-              {transit ? mapAction : <>
+              {!walking ? mapAction : <>
                 <Pressable accessibilityRole="button" accessibilityLabel="Plan a walk"
                   onPress={() => openMaps(true)} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
                   <Ionicons name="footsteps" size={23} color={colors.white} />
                   <Text style={[type.button, { flexShrink: 1 }]}>Plan a walk</Text>
                   <Ionicons name="arrow-forward" color={colors.white} size={20} />
                 </Pressable>
+                {mapAction}
                 <Disclosure title="Quick places" icon="location-outline" scroll={scroll} open={panel === "Quick places"}
                   onToggle={() => setPanel(panel === "Quick places" ? null : "Quick places")}>
                   <View style={styles.grid}>
@@ -455,14 +478,11 @@ export default function NavigateScreen() {
                       </Pressable>
                     ))}
                   </View>
-                  {!transit && <>
-                    <Text style={type.sub}>Opening the map shares your destination for {search ? "a place search" : "walking directions"}.</Text>
-                    {mapAction}
-                  </>}
                 </Disclosure>}
               <ShareLocation />
             </>
           )}
+          </>}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -1,9 +1,10 @@
+import { welcomeText as openingLine } from "./voicePlayback";
+export { openingLine };
 import {useEffect, useRef, useState} from "react";
 import { AppState, Platform } from "react-native";
 import { announceButtons, isSpeaking, speak, spokenFeedback, stop } from "./speech";
 
 const web = Platform.OS === "web";
-export const openingLine = "Hello, I’m VICA. Sign in or create an account here. For help, choose Talk to VICA or Chat.";
 
 // Announce once, only on the visible welcome screen. Requests for microphone
 // access must always come from a separate explicit action.
@@ -36,7 +37,7 @@ export function useOpeningGreeting(skip:boolean) {
     }
     function schedule(){
       clearTimeout(timer);
-      if(visible())timer=setTimeout(attempt,260);
+      if(visible())timer=setTimeout(attempt,110);
       else if(playing.current)stop();
     }
     function dismiss(){

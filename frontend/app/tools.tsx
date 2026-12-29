@@ -24,7 +24,7 @@ export default function Tools() {
     ] },
     { title:"Camera and distance", icon:"camera", tools:[
       [profile.language==="en"?"Look around":labels.tileDetect, "Describe, magnify or read a scene", "/detect"],
-      ["NAVI-BI", "Drone camera and display", "hardware-chip-outline", "/navi-bi"],
+      ["NAVI-BI", "Drone camera and display", "/navi-bi"],
       ["Distance", "Measure a surface with a supported depth sensor", "/distance"],
     ] },
     { title:"Medicines and safety", icon:"shield-checkmark-outline", tools:[
@@ -55,6 +55,8 @@ export default function Tools() {
             <Text style={[type.bodyBold,styles.label,{color:colors.rose}]}>{labels.tileSos}</Text>
           </Pressable>
         </View>
+        <Row title="Rides and food" right={next} icon={<Ionicons name="car-outline" size={22} color={colors.cyan}/>}
+          onPress={()=>router.navigate("/services")} />
         <Row title="My health" right={next} icon={<Ionicons name="heart-outline" size={22} color={colors.cyan}/>}
           onPress={()=>router.navigate("/health")} />
         <Row title="Care organizer" right={next} icon={<Ionicons name="calendar-outline" size={22} color={colors.cyan}/>}

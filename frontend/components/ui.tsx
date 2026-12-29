@@ -71,8 +71,8 @@ export function IconChip({ children, bg, size = 40 }: {
 
 /* ---------- controls ---------- */
 
-export function PillButton({ label, onPress, kind = "primary", icon, style, height = 58 }: {
-  label: string; onPress?: () => void;
+export function PillButton({ label, spokenLabel, onPress, kind = "primary", icon, style, height = 58 }: {
+  label: string; spokenLabel?: string | false; onPress?: () => void;
   kind?: "primary" | "outline" | "green" | "red" | "soft" | "lockLight" | "lockGhost";
   icon?: React.ReactNode; style?: StyleProp<ViewStyle>; height?: number;
 }) {
@@ -92,7 +92,7 @@ export function PillButton({ label, onPress, kind = "primary", icon, style, heig
     lockLight: { color: colors.ink }, lockGhost: { color: colors.white },
   };
   return (
-    <Pressable accessibilityRole="button" onPress={onPress}
+    <Pressable accessibilityRole="button" spokenLabel={spokenLabel} onPress={onPress}
       style={({ pressed }) => [{
         minHeight: height, paddingVertical: 9, borderRadius: radius.pill, flexDirection: "row", gap: 10,
         alignItems: "center", justifyContent: "center", paddingHorizontal: 18,

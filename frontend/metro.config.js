@@ -10,7 +10,7 @@ const settings = Object.entries(process.env)
   .filter(([name]) => name.startsWith("EXPO_PUBLIC_"))
   .sort(([a],[b]) => a.localeCompare(b));
 config.cacheVersion = (config.cacheVersion || "") + require("node:crypto")
-  .createHash("sha256").update(JSON.stringify(settings)).digest("hex");
+  .createHash("sha256").update(JSON.stringify([settings, require("./app.json")])).digest("hex");
 
 // Keep Expo's icon implementation on native. Web previews render inline paths,
 // independent of font requests, browser font settings and private-use glyphs.
