@@ -3,6 +3,7 @@ import {
   ActivityIndicator, AppState, Linking, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions,
 } from "react-native";
 import { Pressable } from "../components/Pressable";
+import { Disclosure } from "../components/Disclosure";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
@@ -18,7 +19,7 @@ import { speak, stop, isSpeaking } from "../lib/speech";
 import { detectLocal, nativeDetectionAvailable } from "../lib/scene";
 import { queuePhoto, queueScan } from "../lib/reading";
 import { getState, setState } from "../lib/store";
-import { confirmedObjects, registerCamera, careProfiles, describeObjects, isCareProfile, type CareProfile, type CameraCommand } from "../lib/cameraVoice";
+import { confirmedObjects, registerCamera, careProfiles, sceneReport, isCareProfile, type CareProfile, type CameraCommand } from "../lib/cameraVoice";
 
 const web = Platform.OS === "web";
 const local = web || nativeDetectionAvailable;
@@ -27,11 +28,13 @@ const unavailable = "Camera unavailable. Close other camera apps, check permissi
 const nativeHint = canSend
   ? "To describe this scene, review the photo sharing notice and tap Send photo to describe."
   : "For object descriptions, open the web preview. You can still zoom or say read this.";
-const cameraHint = local ? "Say “Describe again” or “Read this”." : "Say “Zoom in” or “Read this”.";
+const cameraHint = local ? "Try “Detect a chair” or “Read this”." : "Say “Zoom in” or “Read this”.";
 
 export default function DetectScreen() {
   const focused = useIsFocused();
   const { width, height } = useWindowDimensions();
+  const scroll = useRef<ScrollView>(null);
+  const [profilesOpen, setProfilesOpen] = useState(false);
   const camera = useRef<CameraView>(null);
   const aspect = useRef(0);
   const lens = useRef<Lens>(null);
@@ -40,6 +43,9 @@ export default function DetectScreen() {
   const first = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const quiet = useRef(false);
   const last = useRef("");
+  const lastKey = useRef("");
+  const target = useRef("");
+  const offerUpdates = useRef(true);
   const narrating = useRef(false);
   const [phase, setPhase] = useState<"off" | "asking" | "starting" | "live">("off");
   const [settings, setSettings] = useState(false);
@@ -57,10 +63,10 @@ export default function DetectScreen() {
   const live = phase === "live";
   const running = live || phase === "starting";
   const cameraId = session.current;
-  const command = useRef<(action: CameraCommand) => void>(() => {});
+  const command = useRef<(action: CameraCommand, target?: string) => void>(() => {});
   const nextScan = useRef<(automatic: boolean) => void>(() => {});
   const scale = 1 + level * .3;
-  const cameraHeight = Math.max(152, Math.min(415, width * .96, height - 447));
+  const cameraHeight = Math.max(152, Math.min(415, width * .96, height - 520));
 
   const cancel = useCallback(() => {
     clearTimeout(first.current);
@@ -83,6 +89,9 @@ export default function DetectScreen() {
     cancel();
     if (narrating.current) stop();
     last.current = "";
+    lastKey.current = "";
+    target.current = "";
+    setProfilesOpen(false);
     setContinuous(false);
     setPhase("off");
     setTorch(false);
@@ -94,7 +103,7 @@ export default function DetectScreen() {
 
   useFocusEffect(useCallback(() => {
     setSettings(false);
-    const off = registerCamera(action => command.current(action));
+    const off = registerCamera((action, name) => command.current(action, name));
     const sub = AppState.addEventListener("change", state => {
       if (state === "background") close();
     });
@@ -113,7 +122,7 @@ export default function DetectScreen() {
     if (!live || !continuous || busy) return;
     const timer = setInterval(() => {
       if (!isSpeaking()) nextScan.current(true);
-    }, 6500);
+    }, 2500);
     return () => clearInterval(timer);
   }, [live, continuous, busy]);
 
@@ -121,6 +130,9 @@ export default function DetectScreen() {
     if (AppState.currentState !== "active") return;
     const id = ++session.current;
     quiet.current = false;
+    offerUpdates.current = true;
+    setProfilesOpen(false);
+    scroll.current?.scrollTo({ y: 0, animated: false });
     setMessage("");
     setSettings(false);
     if (web) { setPhase("starting"); return; }
@@ -142,7 +154,7 @@ export default function DetectScreen() {
     setPhase("live");
     if (quiet.current) return;
     if (!local) { feedback("Camera ready. " + cameraHint + " " + nativeHint); return; }
-    feedback("Hold still. I’ll describe this view.");
+    feedback("Stay still. Hold the camera steady.");
     first.current = setTimeout(() => {
       if (cameraId === session.current) nextScan.current(false);
     }, 1100);
@@ -185,7 +197,8 @@ export default function DetectScreen() {
     clearTimeout(first.current);
     const token = work.current = new AbortController();
     const progressForScan = (text: string) => { if (!token.signal.aborted) setProgress(text); };
-    progressForScan("Looking for objects…");
+    const requested = target.current;
+    progressForScan(requested ? "Looking for " + requested + "…" : "Looking for objects…");
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const image = await frame();
@@ -206,7 +219,8 @@ export default function DetectScreen() {
         // solely on a picture from before setup or while the user was turning.
         const after = await nextFrame();
         let detections = confirmedObjects(before,after);
-        if (!detections.length && after.some(d=>d.confidence >= .5)) {
+        const wanted = (d: { class_name: string }) => !requested || d.class_name === requested;
+        if (!detections.some(wanted) && after.some(d => wanted(d) && d.confidence >= .5)) {
           before = after;
           detections = confirmedObjects(before,await nextFrame());
         }
@@ -218,11 +232,14 @@ export default function DetectScreen() {
         ]);
       }
       if (token.signal.aborted) return;
-      const text = describeObjects(scene, profile);
-      if (!automatic || text !== last.current) {
-        last.current = text;
-        feedback(text);
-      } else setMessage(text);
+      const report = sceneReport(scene, profile, requested);
+      if (!automatic || report.key !== lastKey.current) {
+        const offer = local && !continuous && offerUpdates.current ? " Say “Keep describing” for updates." : "";
+        offerUpdates.current = false;
+        lastKey.current = report.key;
+        last.current = report.text;
+        feedback(report.text + offer);
+      } else setMessage(last.current);
     } catch (e) {
       if (token.signal.aborted) return;
       setContinuous(false);
@@ -234,7 +251,7 @@ export default function DetectScreen() {
   }
   nextScan.current = (automatic: boolean) => { void describe(automatic); };
 
-  command.current = action => {
+  command.current = (action, name) => {
     if (action === "quiet") {
       quiet.current = true;
       cancel();
@@ -243,9 +260,11 @@ export default function DetectScreen() {
       if (busy) return feedback("Please wait for this photo before changing priority.");
       setProfile(action);
       last.current = "";
+      lastKey.current = "";
       setState(s => ({ profile: { ...s.profile, careProfile: action } }));
       feedback(careProfiles[action].name + " priority. " + careProfiles[action].detail);
     } else if (action === "profiles") {
+      setProfilesOpen(true);
       feedback("Say mobility mode, vision mode, cognitive mode, or health mode.");
     } else if (action === "stop") {
       close();
@@ -260,14 +279,22 @@ export default function DetectScreen() {
       cancel();
       feedback("Descriptions paused.");
     } else if (action === "auto" && local) {
+      quiet.current = false;
       setContinuous(true);
       if (phase === "off") void start();
       else feedback("I’ll describe changes every few seconds.");
     } else if (action === "start" || action === "describe" || action === "auto") {
+      quiet.current = false;
+      if (name !== undefined && name !== target.current) {
+        if (local) cancel();
+        target.current = name;
+        last.current = "";
+        lastKey.current = "";
+      }
       if (phase === "off") void start();
       else if (!live) feedback("Starting the camera.");
       else if (!local) feedback(nativeHint);
-      else if (busy) feedback(progress);
+      else if (work.current) feedback(progress);
       else void describe();
     } else if (!live) {
       feedback(phase === "off" ? "Say start camera first." : "The camera is starting.");
@@ -276,6 +303,7 @@ export default function DetectScreen() {
       if (local) cancel();
       setLevel(zoom);
       last.current = "";
+      lastKey.current = "";
       feedback(web ? "Zoom " + (1 + zoom * .3).toFixed(1) + " times." : "Zoom level " + zoom + " of 10.");
     } else if (web) {
       feedback("The flashlight needs the mobile app and a supported phone.");
@@ -301,7 +329,7 @@ export default function DetectScreen() {
           </Pressable>
         )}
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content}>
         {running && focused ? (
           <View style={[styles.preview, {height:cameraHeight}]} onLayout={({nativeEvent:{layout}})=>{ aspect.current = layout.width/layout.height; }}>
             {web ? (
@@ -375,7 +403,7 @@ export default function DetectScreen() {
             <SceneIllustration />
             <Text style={[type.h3, styles.center]}>{local ? "What’s in front of me?" : "See up close"}</Text>
             <Text style={[type.body, styles.center]}>{local
-              ? "Point your camera at something. I’ll name familiar objects and say where they are in the picture."
+              ? "Stay still and point the camera. I can name familiar objects and say where they appear in the picture."
               : "Say “Zoom in” for a closer look or “Read this” to hear printed words."}</Text>
             </>}
             {phase === "asking" ? <ActivityIndicator size="large" color={colors.cyan} /> : (
@@ -386,6 +414,14 @@ export default function DetectScreen() {
             )}
             {local && <Text style={[type.sub, styles.center]}>Images stay on your device. The first scan downloads about {web ? 20 : 9} MB.</Text>}
           </Card>
+        )}
+        {live && !!target.current && (
+          <View style={styles.row}>
+            <Text style={[type.bodyBold, {flex:1}]}>Looking for {target.current}</Text>
+            <Pressable accessibilityRole="button" onPress={() => command.current("describe", "")} style={styles.listen}>
+              <Text style={styles.link}>All objects</Text>
+            </Pressable>
+          </View>
         )}
         {live && (
           <View style={styles.row}>
@@ -423,7 +459,9 @@ export default function DetectScreen() {
                 </Pressable>
               )}
             </View>
-            <Text accessibilityLiveRegion="polite" style={type.body}>{progress || message || cameraHint}</Text>
+            <Text accessibilityLiveRegion="polite" style={type.body}>
+              {continuous && last.current && busy ? last.current : progress || message || cameraHint}
+            </Text>
             {audioFailed && !busy && <Text style={type.sub}>Audio didn’t start. Check the volume and tap Listen.</Text>}
           </Card>
         )}
@@ -446,8 +484,8 @@ export default function DetectScreen() {
           </Card>
         ) : <Text style={type.body}>{nativeHint}</Text>)}
         <Text style={type.sub}>I can miss hazards or misread labels. Don’t use the camera to decide where to walk or when to cross.</Text>
-        <Card style={styles.info}>
-          <Text style={type.h3} accessibilityRole="header">Care priority</Text>
+        <Disclosure title="Care priority" icon="options-outline" value={careProfiles[profile].name}
+          open={profilesOpen} onToggle={() => setProfilesOpen(open => !open)} scroll={scroll}>
           <Text style={type.sub}>For photo descriptions. Say “Mobility mode” or “List profiles”.</Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="Care priority" style={styles.choices}>
             {(Object.keys(careProfiles) as CareProfile[]).map(key => {
@@ -465,7 +503,7 @@ export default function DetectScreen() {
             })}
           </View>
           <Text style={type.body}>{careProfiles[profile].detail}</Text>
-        </Card>
+        </Disclosure>
       </ScrollView>
     </SafeAreaView>
   );

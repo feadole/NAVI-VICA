@@ -45,14 +45,27 @@ test("verified Auth sessions only, server-only access, leased delivery and bound
   const claim = () => rpc("select * from public.navi_claim_sign_in_alerts()");
   const finish = async (e, outcome) =>
     (await rpc("select public.navi_complete_sign_in_alert($1,$2,$3) as ok", [e.event_id, e.lease, outcome]))[0].ok;
+  const existing = await user(true, false);
+  await signIn(existing, "password");
+  await db.exec(await readFile(new URL("../migrations/20261228000200_account_confirmations.sql", import.meta.url), "utf8"));
   for (const role of ["anon", "authenticated"]) {
     await db.exec("set role " + role);
     await assert.rejects(db.query("select * from navi_private.sign_in_alerts"), /permission denied/);
+    await assert.rejects(db.query("select * from navi_private.awaiting_first_session"), /permission denied/);
+    await assert.rejects(db.query("select * from navi_private.navi_claim_sign_in_alerts()"), /permission denied/);
     await assert.rejects(db.query("select * from public.navi_claim_sign_in_alerts()"), /permission denied/);
     await assert.rejects(db.query("select public.navi_complete_sign_in_alert(null,null,null)"), /permission denied/);
     await db.exec("reset role");
   }
-  await signIn(await user(false, false), "password");
+  await assert.rejects(rpc("select * from navi_private.navi_claim_sign_in_alerts()"), /permission denied/);
+  await signIn(existing, "password");
+  const prior = await claim();
+  assert.equal(prior.length, 2);
+  assert.ok(prior.every(item => item.account_created === false));
+  await db.query("delete from auth.users where id = $1", [existing]);
+
+  const unconfirmed = await user(false, false);
+  await signIn(unconfirmed, "password");
   await signIn(await user(true, false, true), "password");
   const email = await user(true, false);
   const sessionId = await signIn(email, "password");
@@ -61,6 +74,7 @@ test("verified Auth sessions only, server-only access, leased delivery and bound
   const [event, ...extra] = await claim();
   assert.equal(extra.length, 0);
   assert.equal(event.channel, "email");
+  assert.equal(event.account_created, true);
   assert.equal(event.recipient, "review@example.org");
   assert.notEqual(event.event_id, sessionId);
   assert.deepEqual(await claim(), []);
@@ -77,12 +91,15 @@ test("verified Auth sessions only, server-only access, leased delivery and bound
   const batch = await claim();
   assert.deepEqual(batch.map(a => a.channel).sort(), ["email","sms","sms"]);
   assert.equal(batch.find(a => a.channel === "sms").recipient, "12025550123");
+  assert.deepEqual(batch.filter(a => a.account_created).map(a => a.channel), ["sms","sms"]);
+  assert.equal(batch.find(a => a.channel === "email").account_created, false);
   await finish(batch[0], "retry");
   assert.deepEqual(await claim(), []);
   for (let attempt = 2; attempt <= 3; attempt++) {
     await db.exec("update navi_private.sign_in_alerts set due_at = now() where status = 'pending'");
     const [again] = await claim();
     assert.equal(again.event_id, batch[0].event_id);
+    assert.equal(again.account_created, batch[0].account_created);
     assert.notEqual(again.lease, batch[0].lease);
     assert.equal(await finish(again, "retry"), true);
   }
@@ -103,4 +120,25 @@ test("verified Auth sessions only, server-only access, leased delivery and bound
   await db.exec("update navi_private.sign_in_alerts set occurred_at = now() - interval '25 hours'");
   await claim();
   assert.equal((await db.query("select * from navi_private.sign_in_alerts")).rows.length, 0);
+
+  // The initial verification link is separate from the first valid session.
+  // Refreshes, retries and later sessions never create a second welcome notice.
+  await db.query("update auth.users set email_confirmed_at = now() where id = $1", [unconfirmed]);
+  assert.deepEqual(await claim(), []);
+  const first = await signIn(unconfirmed, "password");
+  await db.query("update auth.sessions set user_id = $1 where id = $2", [unconfirmed, first]);
+  await signIn(unconfirmed, "password");
+  await signIn(email, "password");
+  const notices = await claim();
+  assert.equal(notices.length, 3);
+  assert.equal(notices.filter(n => n.account_created).length, 1);
+  assert.equal(notices.find(n => n.account_created).channel, "email");
+  assert.deepEqual(await claim(), []);
+  const abandoned = await user(false, false);
+  await db.query("delete from auth.users where id = $1", [abandoned]);
+  assert.deepEqual((await db.query("select * from navi_private.awaiting_first_session")).rows, []);
+  const google = await user(true, false);
+  await signIn(google, "oauth");
+  const [welcome] = await claim();
+  assert.ok(welcome.account_created && welcome.channel === "email");
 });

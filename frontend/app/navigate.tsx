@@ -13,7 +13,7 @@ import { colors, font, radius, space, type } from "../theme";
 import { ScreenHeader } from "../components/ui";
 import {
   isPlaceSearch, mapLink, takeNavigationRequest, prepareWalk, requestedDestination, requestedTransit,
-  supportsTransit, type MapMode, type MapsProvider,
+  supportsTransit, wantsNearestPharmacy, type MapMode, type MapsProvider,
 } from "../lib/directions";
 import { getState, setState } from "../lib/store";
 import { speak } from "../lib/speech";
@@ -35,7 +35,7 @@ function transitPrompt(destination: string, provider: MapsProvider) {
 
 const shortcuts = [
   { title: "Home", icon: "home", fg: colors.terraDeep, bg: colors.terraSoft, query: "home" },
-  { title: "Pharmacy", icon: "medkit", fg: colors.greenDeep, bg: colors.greenSoft, query: "Pharmacy near me" },
+  { title: "Pharmacy", icon: "medkit", fg: colors.greenDeep, bg: colors.greenSoft, query: "Pharmacy" },
   { title: "Bus stop", icon: "bus", fg: colors.amber, bg: colors.amberSoft, query: "Bus stop near me" },
   { title: "Groceries", icon: "cart", fg: colors.purple, bg: colors.purpleSoft, query: "Grocery store near me" },
   { title: "Park", icon: "leaf", fg: colors.greenDeep, bg: colors.greenSoft, query: "Park near me" },
@@ -155,7 +155,10 @@ export default function NavigateScreen() {
     setDest(isHome(destination) ? address : destination.trim());
     setEditing(isHome(destination) && !address);
     setDraft(address);
-    if (isHome(destination) && !address) speak("Home is not saved. Say home address followed by your full address.");
+    if (mode === "walking" && wantsNearestPharmacy(destination)) {
+      prepareWalk("nearest pharmacy", providers[0]);
+      router.push("/walk");
+    } else if (isHome(destination) && !address) speak("Home is not saved. Say home address followed by your full address.");
     else if (mode === "transit") speak(transitPrompt(destination, providers[0]));
     setMessage("");
     scroll.current?.scrollTo({ y: 0 });
@@ -227,7 +230,7 @@ export default function NavigateScreen() {
     Keyboard.dismiss();
     if (preview) {
       setMode("walking");
-      prepareWalk(dest.trim(), maps);
+      prepareWalk(wantsNearestPharmacy(dest) ? "nearest pharmacy" : dest.trim(), maps);
       router.push("/walk");
       return;
     }
@@ -267,6 +270,15 @@ export default function NavigateScreen() {
       } else if (/^save home$/i.test(text)) saveHome(draft);
       else if (/^(?:cancel|go back)$/i.test(text)) { setEditing(false); setMessage(""); speak("Edit cancelled."); }
       else return false;
+      return true;
+    }
+    if (wantsNearestPharmacy(text)) {
+      setMode("walking");
+      setPanel(null);
+      setDest("nearest pharmacy");
+      setMessage("");
+      prepareWalk("nearest pharmacy", provider);
+      router.push("/walk");
       return true;
     }
     if (!transit && /^(?:open |show |list )?(?:quick places|shortcuts)$/i.test(text)) {

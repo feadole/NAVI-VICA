@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findPlaces, getWalk } from "../lib/walking.ts";
+import { findPlaces, getWalk, rankWalks, walkingMinutes } from "../lib/walking.ts";
 
 const start = { lat: 51.5073, lon: -0.1276 };
 const end = { lat: 51.5083, lon: -0.1247 };
@@ -119,4 +119,28 @@ test("an invalid map service response gives accessible recovery guidance", async
   t.mock.method(globalThis, "fetch", async () => new Response("<html>Temporarily offline</html>"));
   await assert.rejects(findPlaces("Museum", start, signal), /Try again or open Maps/);
   await assert.rejects(getWalk(start, end, signal), /Try again or open Maps/);
+});
+
+test("pharmacies are ranked by walking time and unreachable routes are omitted", async t => {
+  const fetch = stub(t, { code: "Ok", durations: [[420, null, 305, 0, "40"]] });
+  const places = Array.from({ length: 5 }, (_, i) => ({...end, lon: end.lon + i / 1000, name: "P" + i, address: ""}));
+  const ranked = await rankWalks(start, places, signal);
+  assert.deepEqual(ranked.map(p => [p.name, p.walkingSeconds]), [["P2", 305], ["P0", 420]]);
+  assert.equal(walkingMinutes(ranked[0].walkingSeconds), "5 minutes");
+  assert.equal(walkingMinutes(62), "1 minute");
+  const [url, options] = fetch.mock.calls[0].arguments;
+  assert.equal(options.signal, signal);
+  const target = new URL(url);
+  assert.match(target.pathname, /^\/routed-foot\/table\/v1\/driving\/-0.127600,51.507300;/);
+  assert.equal(target.searchParams.get("sources"), "0");
+  assert.equal(target.searchParams.get("destinations"), "1;2;3;4;5");
+  assert.equal(target.searchParams.get("radiuses"), "100;100;100;100;100;100");
+});
+
+test("incomplete results do not become guessed walking times", async t => {
+  const fetch = stub(t, { code: "Ok", durations: [[230]] });
+  const p = { ...end, name: "Boots", address: "" };
+  assert.deepEqual(await rankWalks(start, [p], signal), [p]);
+  assert.equal(fetch.mock.callCount(), 0);
+  await assert.rejects(rankWalks(start, [p,p], signal), /compare walking times/);
 });

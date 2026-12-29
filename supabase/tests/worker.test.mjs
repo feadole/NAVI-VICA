@@ -106,3 +106,20 @@ test("provider failures are bounded and ambiguous SMS attempts are never retried
   assert.equal(modern.reads[0].headers.apikey, "sb_secret_test");
   assert.equal(modern.reads[0].headers.Authorization, undefined);
 });
+
+test("the first verified session confirms creation and sign-in in a single fixed message per channel", async () => {
+  const results = await run([email, sms].map(item => ({ ...item, account_created: true })));
+  assert.equal(results.providers.length, 2);
+  const [mail, text] = results.providers;
+  const message = JSON.parse(mail.body);
+  assert.equal(message.subject, "Your NAVI-VICA account is confirmed");
+  assert.match(message.text, /account confirmed.*signed in for the first time at 2026-07-02 18:52 UTC/);
+  assert.equal(new URLSearchParams(text.body).get("Body"), message.text);
+  assert.ok(message.text.length <= 160);
+  assert.doesNotMatch(message.text, /review@example.org|12025550110|event[12]|claim[12]|intruder/);
+  assert.equal(mail.headers["Idempotency-Key"], "navi-sign-in-event1");
+  const later = await run([{ ...email, account_created: false }, { ...sms, account_created: false }]);
+  assert.equal(JSON.parse(later.providers[0].body).subject, "New sign-in to NAVI-VICA");
+  assert.doesNotMatch(new URLSearchParams(later.providers[1].body).get("Body"), /confirmed|first time/);
+  assert.equal((await run([email])).providers[0].body, later.providers[0].body);
+});

@@ -18,7 +18,7 @@ export function useAccessVoice(command:(value:string)=>void, display:(value:stri
   const active = useRef(false);
   const generation = useRef(0);
   const failures = useRef(0);
-  const announceStart = useRef(false);
+  const announceStart = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const abort = useRef<(() => void) | undefined>(undefined);
 
@@ -72,8 +72,9 @@ export function useAccessVoice(command:(value:string)=>void, display:(value:stri
           if (id!==generation.current) return;
           setPhase("listening");
           if (announceStart.current) {
-            announceStart.current = false;
-            speak("Microphone on.",{force:true,private:true,control:true});
+            const ready = announceStart.current;
+            announceStart.current = "";
+            speak(ready,{force:true,private:true,control:true});
           }
         },
         partial(){ /* Never display a potentially private dictation. */ },
@@ -97,7 +98,7 @@ export function useAccessVoice(command:(value:string)=>void, display:(value:stri
       else close();
     } catch { if(id===generation.current) lost("unavailable"); }
   }
-  async function start(){
+  async function start(welcome=false){
     end();
     setAudioProblem("");
     if(!available()) {
@@ -106,7 +107,7 @@ export function useAccessVoice(command:(value:string)=>void, display:(value:stri
       return;
     }
     active.current = true;
-    announceStart.current = announceButtons();
+    announceStart.current = announceButtons() ? welcome ? "Hello, I’m VICA. I’m listening." : "Microphone on." : "";
     failures.current = 0;
     setPhase("connecting");
     const id = generation.current;

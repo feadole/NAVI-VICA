@@ -37,6 +37,9 @@ export function subscribeAuth(listener: () => void) {
 }
 export const getAccount = () => account;
 export const getAuthNotice = () => notice;
+export function dismissAuthNotice() {
+  if (notice) announce("");
+}
 
 function announce(text: string) {
   notice = text;
@@ -222,7 +225,9 @@ export async function emailAuth(mode: EmailAction, email: string, password: stri
       : await client.auth.signInWithOtp({ email, options: { ...options, shouldCreateUser: false } });
   if (result.error) throw result.error;
   if (result.data.session) update(result.data.session);
-  else announce("Check your email for a link. Open it here on the same device and browser.");
+  else announce(mode === "signUp"
+    ? "Check your email to confirm your new account. Open the link in this browser."
+    : "Check your email for a sign-in link. Open it in this browser.");
 }
 
 // Only the provider can create a connected session. Never send local passwords,

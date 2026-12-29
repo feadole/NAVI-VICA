@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { quietDistance } from "./distance";
 import { quietCamera } from "./cameraVoice";
 import { clearLocalChat } from "./localChat";
-import { commandText, greeting, handleUtterance, screenLabel } from "./brain";
+import { commandText, greeting, handleUtterance, salutation, screenLabel } from "./brain";
 import { allowSpeech, available, listen } from "./recognition";
 import { recognizer } from "./recognizer";
 import { conversationRequest, extractRequest, feedbackRequest, safeInterimReply, startListening, stopListening } from "./voiceCommands";
@@ -337,17 +337,21 @@ export function mountConversation() {
   const token = turn;
   const initialUrl = Platform.OS !== "web" ? Linking.getInitialURL().catch(() => "unknown") : null;
   const canGreet = () => foreground && route === "/home" && !state.enabled && !state.busy && count === 1;
-  const greetingTimer = Platform.OS !== "web" ? setTimeout(async () => {
+  const greetingTimer = setTimeout(async () => {
     const launch = await initialUrl;
     if (token !== turn || !canGreet()) return;
-    if (getState().profile.listenOnLaunch && !launch) {
+    if (Platform.OS === "web") {
+      if (!announceButtons() || isSpeaking() || getReadingActive() || getState().profile.voiceReplies === false) return;
+      const welcome = getState().profile.language === "en" ? salutation() + ". How can I help today?" : initial;
+      speak(welcome, { private: true });
+    } else if (getState().profile.listenOnLaunch && !launch) {
       const message = initial + " I’ll start listening now. Say stop listening to finish.";
       const launchRequest = request;
       speak(message, { private: true, force: true, onDone() {
         if (canGreet() && request === launchRequest) void startVoice();
       }, onError() { update({ notice: "Tap the microphone when you’re ready." }); } });
     } else speak(initial);
-  },650) : undefined;
+  },650);
   return () => {
     clearTimeout(greetingTimer); clearTimeout(announceTimer);
     status.remove(); speechOff(); lockOff(); readerOff();

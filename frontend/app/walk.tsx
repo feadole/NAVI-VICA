@@ -13,7 +13,7 @@ import { Card, Row, ScreenHeader, PillButton, SectionLabel } from "../components
 import { RouteTrace } from "../components/RouteTrace";
 import { colors, font, space, type } from "../theme";
 import { directionsBetween, mapLink, takeWalkRequest } from "../lib/directions";
-import { findPlaces, getWalk, type Place, type Walk } from "../lib/walking";
+import { findPlaces, getWalk, rankWalks, walkingMinutes, type NearbyPlace, type Place, type Walk } from "../lib/walking";
 import { speak as say, stop } from "../lib/speech";
 
 const speak = (text: string) => say(text, {force:true, private:true});
@@ -34,6 +34,10 @@ type Stage = "start" | "origins" | "places" | "route";
 
 export default function WalkScreen() {
   const [request] = useState(takeWalkRequest);
+  const pharmacy = request?.destination === "nearest pharmacy";
+  const autoLocate = useRef(pharmacy);
+  const locateRef = useRef(locate);
+  locateRef.current = locate;
   const { session, start, pause, end } = useWalkingGuide();
   const [stage, setStage] = useState<Stage>("start");
   const [replanning, setReplanning] = useState(false);
@@ -42,8 +46,8 @@ export default function WalkScreen() {
   const [manualStart, setManualStart] = useState(false);
   const [overview, setOverview] = useState(false);
   const [origin, setOrigin] = useState<Place>();
-  const [target, setTarget] = useState<Place>();
-  const [places, setPlaces] = useState<Place[]>([]);
+  const [target, setTarget] = useState<NearbyPlace>();
+  const [places, setPlaces] = useState<NearbyPlace[]>([]);
   const [walk, setWalk] = useState<Walk>();
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState("");
@@ -59,7 +63,11 @@ export default function WalkScreen() {
     stop();
   }, []);
   useFocusEffect(useCallback(() => {
-    if (request && !current.current && stage === "start") speak(startPrompt);
+    if (!request || current.current || stage !== "start") return;
+    if (autoLocate.current) {
+      autoLocate.current = false;
+      locateRef.current();
+    } else speak(startPrompt);
   }, [request, stage]));
   useFocusEffect(useCallback(() => cancel, [cancel]));
 
@@ -140,10 +148,10 @@ export default function WalkScreen() {
     }
   }
 
-  function readPlaces(results: Place[], start?: Place) {
+  function readPlaces(results: NearbyPlace[], start?: Place) {
     const list = results.map((p, i) => {
       const hint = p.address.split(",").slice(0, 2).join(",");
-      const meters = start ? ", about " + sayDistance(range(start, p)) + " in a straight line" : "";
+      const meters = p.walkingSeconds ? ", about " + walkingMinutes(p.walkingSeconds) + " on foot" : start ? ", about " + sayDistance(range(start, p)) + " in a straight line" : "";
       return (i + 1) + ". " + p.name + (hint ? ", " + hint : "") + meters;
     });
     speak(list.join(". ") + ". Say choose and the number, or repeat for the list.");
@@ -153,10 +161,48 @@ export default function WalkScreen() {
     const results = await findPlaces(text, start, signal);
     if (signal.aborted) return;
     if (!results.length) {
-      report("No matches found. Try a full street name and city or choose another place.");
+      report(start && pharmacy ? "No pharmacies found within 5 kilometres on this map. Try another start or open Maps."
+        : "No matches found. Try a full street name and city or choose another place.");
       return;
     }
     if (!replanning) setOrigin(start);
+    if (start && pharmacy) {
+      const label = "Comparing walking times to nearby pharmacies…";
+      setBusy(label);
+      speak(label);
+      let ranked: NearbyPlace[] = [];
+      try {
+        ranked = await rankWalks(start, results, signal);
+      } catch {
+        if (signal.aborted) return;
+        setPlaces(results);
+        show("places");
+        report("I couldn’t compare walking times. Say repeat for nearby pharmacies, or choose one to try its route.");
+        return;
+      }
+      if (signal.aborted) return;
+      if (!ranked.length) {
+        report("I couldn’t find a mapped walking route to a nearby pharmacy. Try another start or open Maps.");
+        return;
+      }
+      setPlaces(ranked);
+      // Space the table and route requests to the public walking service.
+      if (results.length > 1) await new Promise(resolve => setTimeout(resolve, 1050));
+      for (const candidate of ranked) {
+        if (signal.aborted) return;
+        try {
+          await plan(start, candidate, signal, candidate === ranked[0] ? ranked.length : 0);
+          return;
+        } catch {
+          if (signal.aborted) return;
+          // A route can be unavailable even when the time matrix has an entry.
+          if (candidate !== ranked[ranked.length - 1]) await new Promise(resolve => setTimeout(resolve, 1050));
+        }
+      }
+      show("places");
+      report("I couldn’t confirm a walking route. Check the addresses or open Maps.");
+      return;
+    }
     setPlaces(results);
     readPlaces(results, start);
     show(start ? "places" : "origins");
@@ -173,7 +219,7 @@ export default function WalkScreen() {
     show("start");
   }
 
-  async function plan(from: Place, to: Place, signal: AbortSignal) {
+  async function plan(from: Place, to: NearbyPlace, signal: AbortSignal, compared = 0) {
     const route = await getWalk(from, to, signal);
     if (signal.aborted) return;
     setOrigin(from);
@@ -184,7 +230,11 @@ export default function WalkScreen() {
     setIndex(0);
     show("route");
     const gap = mapGap(from, to, route);
-    speak("To " + to.name + ", about " + sayDistance(route.distance) + ". " + (gap ? gap + " " : "") +
+    const address = pharmacy ? to.address.split(",").slice(0, 2).join(",") : "";
+    const lead = compared > 1 ? "Fastest of " + compared + " mapped walks. " : "";
+    speak(lead + "To " + to.name + (address ? ", " + address : "") + ", about " + walkingMinutes(route.duration) +
+      " on foot, " + sayDistance(route.distance) + ". " + (gap ? gap + " " : "") +
+      (pharmacy ? "Opening hours unverified. " : "") +
       "Say first step for a preview or start guidance for live GPS. " + guidanceNote);
   }
 
@@ -195,7 +245,7 @@ export default function WalkScreen() {
 
   function locate() {
     setManualStart(false);
-    void run("Finding your location…", async signal => {
+    void run(pharmacy && !replanning ? "Checking your location once to find nearby pharmacies on the map…" : "Finding your location…", async signal => {
       let fix;
       try {
         fix = await currentPosition(signal);
@@ -266,11 +316,16 @@ export default function WalkScreen() {
     if (!walk || session?.active) return;
     setOverview(false);
     scroll.current?.scrollTo({ y: 0 });
-    start(walk);
+    const endGap = target ? range(target, walk.path[walk.path.length - 1]) : 0;
+    start(walk, target?.name, endGap > 15 ? "The destination pin is about " + sayDistance(endGap) + " from the route end." : "");
   }
 
   useGuidanceCommands(text => {
     if (!request) return false;
+    if (session?.finished && /^(?:done|finish|go back|close|end walk)$/i.test(text)) {
+      router.dismissTo("/navigate");
+      return true;
+    }
     if (/^(?:back|go back)$/i.test(text)) { back(); return true; }
     if (!current.current && (stage === "route" || error) &&
         (/^open (?:the )?maps?(?: app)?$/i.test(text) || text.toLowerCase() === "open " + request.provider.toLowerCase())) {
@@ -312,9 +367,14 @@ export default function WalkScreen() {
         if (!open) scroll.current?.scrollTo({ y: 0 });
         speak(open ? "Route overview. From " + origin?.name + " to " + target?.name + ", about " +
           sayDistance(walk.distance) + ". Say open " + request.provider + " to share both points." : "Route overview closed.");
-      } else if (startsGuidance(text) || (session && /^(?:resume|continue)$/i.test(text))) {
+      } else if (startsGuidance(text) || /^(?:take|guide|direct|navigate) me there$/i.test(text) || (session && /^(?:resume|continue)$/i.test(text))) {
         if (session?.active) speak(session.message);
         else follow();
+      } else if (!session && pharmacy && /^(?:show |list )?(?:other|more|all) pharmacies$/i.test(text)) {
+        back();
+        readPlaces(places, origin);
+      } else if (/^how long(?: will it take| is the walk| to get there| is it)?$/i.test(text)) {
+        speak("The full walk to " + target?.name + " is about " + walkingMinutes(walk.duration) + ".");
       } else if (/^(?:reroute|replan|plan again|change starting point)$/i.test(text)) replan();
       else if (session && /^pause(?: guidance| navigation| walking)?$/i.test(text)) {
         if (session.active) pause();
@@ -341,8 +401,8 @@ export default function WalkScreen() {
       <ScreenHeader title={title} onBack={back} />
       {session && stage === "route" && (
         <View style={styles.sessionControls}>
-          <PillButton style={styles.flex} height={50} label={session.active ? "Pause" : "Resume"}
-            onPress={() => session.active ? pause() : follow()} />
+          <PillButton style={styles.flex} height={50} label={session.finished ? "Done" : session.active ? "Pause" : "Resume"}
+            onPress={() => session.finished ? router.dismissTo("/navigate") : session.active ? pause() : follow()} />
           <PillButton style={styles.flex} height={50} kind="outline" label={session.active ? "Stop guidance" : "Route preview"}
             onPress={() => end()} />
         </View>
@@ -359,8 +419,11 @@ export default function WalkScreen() {
               <Ionicons name="location" color={colors.white} size={26} />
               <View style={{ flex: 1 }}>
                 {origin && (stage === "route" || stage === "places") &&
-                  <Text style={[type.sub, styles.light]}>From {origin.name}</Text>}
+                  <Text style={[type.sub, styles.light]}>{stage === "route" && target?.walkingSeconds && target === places[0] && places.length > 1
+                    ? "Fastest of " + places.length + " mapped walks" : "From " + origin.name}</Text>}
                 <Text style={[type.h3, styles.light]}>To {stage === "route" || replanning ? target?.name : request.destination}</Text>
+                {pharmacy && stage === "route" && !!target?.address &&
+                  <Text style={[type.sub, styles.light]}>{target.address.split(",").slice(0, 2).join(",")}</Text>}
                 {stage === "route" && walk && <Text style={[type.bodyBold, styles.light]}>
                   {distance(walk.distance)} · About {Math.max(1, Math.round(walk.duration / 60))} min
                 </Text>}
@@ -373,6 +436,7 @@ export default function WalkScreen() {
               <Card style={styles.card}>
                 <ActivityIndicator color={colors.terraDeep} size="large" />
                 <Text accessibilityLiveRegion="polite" style={[type.bodyBold, styles.center]}>{busy}</Text>
+                {pharmacy && <Text style={type.sub}>Map services receive the start and destinations. Live tracking is off.</Text>}
                 <PillButton label="Cancel" kind="soft" onPress={cancel} />
               </Card>
             ) : stage === "start" ? (
@@ -411,7 +475,10 @@ export default function WalkScreen() {
                   <>
                     {!!gap && <Text style={[type.bodyBold, {color:colors.amber}]}>{gap}</Text>}
                     <PillButton label="Start guidance" onPress={follow} />
-                    <Text style={type.sub}>{guidanceNote}</Text>
+                    <Text style={type.sub}>{pharmacy ? "Opening hours unverified. " : ""}{guidanceNote}</Text>
+                    {pharmacy && places.length > 1 &&
+                      <PillButton label="Other pharmacies" kind="outline" height={50}
+                        onPress={() => { back(); readPlaces(places, origin); }} />}
                     <Card style={styles.card}>
                       <SectionLabel>{`Step ${index + 1} of ${walk.steps.length}`}</SectionLabel>
                       <Text style={type.h3} accessibilityLiveRegion="polite">{step.instruction}</Text>
@@ -442,7 +509,8 @@ export default function WalkScreen() {
               <>
                 <Text style={type.body}>Check the address, then select a result or say “Choose” and its number.</Text>
                 {places.map((place, i) => <Row key={i} title={place.name}
-                  subtitle={[origin && stage === "places" ? distance(range(origin, place)) + " straight-line distance" : "", place.address].filter(Boolean).join(" · ")}
+                  subtitle={[place.walkingSeconds ? "About " + walkingMinutes(place.walkingSeconds) + " on foot"
+                    : origin && stage === "places" ? distance(range(origin, place)) + " straight-line distance" : "", place.address].filter(Boolean).join(" · ")}
                   icon={<Text style={[type.bodyBold, { color: colors.terraDeep }]}>{i + 1}</Text>}
                   right={<Ionicons name="chevron-forward" size={20} color={colors.muted} />}
                   onPress={() => choose(place)} />)}

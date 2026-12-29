@@ -7,7 +7,7 @@ import { canVibrate, cue } from "./haptics";
 import { handleContactRequest } from "./contactVoice";
 import { handleCareRequest } from "./careVoice";
 import { handleCompanionCommand } from "./companion";
-import { requestedDestination, requestedTransit, queueDestination } from "./directions";
+import { requestedDestination, requestedTransit, queueDestination, wantsNearestPharmacy } from "./directions";
 import { handleReaderCommand, queueReading, queueScan } from "./reading";
 import { asksForDistance, handleDistanceCommand, queueDistance, stepCommand } from "./distance";
 import { handleGuidanceCommand, startsGuidance } from "./guidance";
@@ -25,7 +25,7 @@ const translated:Record<string,string> = {
 };
 const russian:Record<string,string> = {
   "прочитай это":"read this","что вокруг":"look around","покажи аптеку":"find a pharmacy",
-  "ближайшая аптека":"find a pharmacy","отведи меня домой":"take me home","повтори":"repeat",
+  "ближайшая аптека":"find the nearest pharmacy","отведи меня домой":"take me home","повтори":"repeat",
   "стоп":"stop listening","навигация":"navigate","лекарства":"medicines","настройки":"settings",
   "моя учётная запись":"my account","открой чат":"open chat","помоги мне":"emergency",
   "главный экран":"home screen","который час":"what time is it","привет":"hello",
@@ -36,9 +36,22 @@ const languageNames:Record<string,string> = {
   sv:"swedish", pl:"polish", uk:"ukrainian", fa:"persian",
 };
 
+// Preserve the distinction between “nearest” and a general pharmacy
+// search when translating commands from the existing voice packs.
+const nearbyPharmacy:Record<string,string[]> = {
+  ru:["найди ближайшую аптеку","где ближайшая аптека","аптека рядом"],
+  tr:["en yakın eczane"], ar:["أقرب صيدلية","صيدلية قريبة"], fr:["pharmacie la plus proche"],
+  de:["nächste apotheke","apotheke in der nähe"], es:["farmacia más cercana"],
+  pt:["farmácia mais próxima"], zh:["最近的药店","附近的药店"], ja:["一番近い薬局","近くの薬局"],
+  ko:["가까운 약국","제일 가까운 약국"], hi:["सबसे पास की दवाई की दुकान"], it:["farmacia più vicina"],
+  nl:["dichtstbijzijnde apotheek"], sv:["närmaste apotek"], pl:["najbliższa apteka","apteka w pobliżu"],
+  uk:["найближча аптека"], fa:["نزدیک‌ترین داروخانه"],
+};
+
 export function commandText(raw:string) {
   const text = raw.trim().toLowerCase().replace(/[.!?。！？]+$/, "");
   if (getState().profile.language === "ru" && russian[text]) return russian[text];
+  if (nearbyPharmacy[getState().profile.language]?.includes(text)) return "find the nearest pharmacy";
   for (const [key, phrases] of Object.entries(language().phrases)) {
     if (translated[key] && phrases.some(p => p.toLowerCase() === text)) return translated[key];
   }
@@ -229,6 +242,14 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
   }
   const transit = requestedTransit(text);
   if (transit !== null) { queueDestination(transit, "transit"); router.navigate("/navigate"); return null; }
+  if (sceneRequest.test(c) || /^(?:please )?(?:start|turn on|activate|open) (?:my |the )?camera$/.test(c)) {
+    queueCamera(c); router.navigate("/detect"); return null;
+  }
+  if (wantsNearestPharmacy(text)) {
+    queueDestination("nearest pharmacy");
+    router.navigate("/navigate");
+    return null;
+  }
   const destination = requestedDestination(text);
   if (destination !== null) {
     queueDestination(destination);
@@ -236,9 +257,6 @@ export async function handleUtterance(raw:string, path:string, history: Exchange
     return named(labels.tileNav, destination ? destination === "home" && !profile.homeAddress
       ? "Enter your home address once so I can use it next time."
       : "I have " + destination + ". Say “plan a walk” or choose a map app." : "Say “destination” followed by a place or address.");
-  }
-  if (sceneRequest.test(c) || /^(?:please )?(?:start|turn on|activate|open) (?:my |the )?camera$/.test(c)) {
-    queueCamera(); router.navigate("/detect"); return null;
   }
   if (/\b(look around|describe (?:my|this|the)|detect|see for me|around me|in front of me|magnif\w*|camera)\b/.test(c)) {
     router.navigate("/detect"); return named(labels.tileDetect,"Look around. Say “start camera” or “read this”.");

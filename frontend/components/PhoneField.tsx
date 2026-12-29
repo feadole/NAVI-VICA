@@ -6,7 +6,8 @@ import { Pressable } from "./Pressable";
 import { countryOptions, internationalPhone, type Country } from "../lib/phone";
 import { colors, type } from "../theme";
 
-export function PhoneField({value,country,change,submit}: {
+export function PhoneField({value,country,change,submit,methodSwitch,onFocus}: {
+  methodSwitch?:React.ReactNode; onFocus?:()=>void;
   value:string; country?:Country; change:(value:string,region?:Country)=>void; submit:()=>void;
 }) {
   const options = useMemo(()=>countryOptions(Intl.DateTimeFormat().resolvedOptions().locale),[]);
@@ -19,14 +20,17 @@ export function PhoneField({value,country,change,submit}: {
   const formatted = internationalPhone(value,country);
   function close() {setChoosing(false);setFilter("");}
   return <View style={{gap:7}}>
-    <Text style={type.bodyBold}>Phone number</Text>
+    <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:6}}>
+      <Text style={[type.bodyBold,{flexShrink:1}]}>Phone number</Text>
+      {methodSwitch}
+    </View>
     <View style={styles.row}>
       <Pressable accessibilityRole="button" accessibilityLabel={"Country code"+(region?", "+region.label+" "+region.code:"")}
-        accessibilityState={{expanded:choosing}} style={styles.select} onPress={()=>setChoosing(true)}>
+        accessibilityState={{expanded:choosing}} style={styles.select} onPress={()=>{onFocus?.();setChoosing(true);}}>
         <Text style={[type.bodyBold,{color:colors.cyan}]}>{region?region.country+" "+region.code:"Code"}</Text>
         <Ionicons name="chevron-down" size={16} color={colors.cyan}/>
       </Pressable>
-      <TextInput ref={input} value={value} onChangeText={v=>{
+      <TextInput ref={input} value={value} onFocus={onFocus} onChangeText={v=>{
         const complete = v.trim().startsWith("+") && internationalPhone(v);
         change(v,complete ? complete.country:country);
       }} placeholder="Phone number" accessibilityLabel="Phone number" maxLength={36} placeholderTextColor={colors.faint}

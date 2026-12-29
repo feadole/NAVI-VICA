@@ -152,3 +152,30 @@ export async function getWalk(start: Point, end: Point, signal: AbortSignal): Pr
   });
   return { distance: route.distance, duration: route.duration, path, steps };
 }
+
+export type NearbyPlace = Place & { walkingSeconds?: number };
+
+// Compare actual pedestrian network times, not straight-line distance. The
+// OSRM table returns null for disconnected walks. Never substitute a speed
+// estimate or a driving route in that case.
+export async function rankWalks(start: Point, places: Place[], signal: AbortSignal): Promise<NearbyPlace[]> {
+  if (!valid(start) || !places.every(valid) || places.length > 5) throw new Error("Choose valid locations.");
+  if (places.length < 2) return places;
+  const points = [start, ...places];
+  const coords = points.map(p => p.lon.toFixed(6) + "," + p.lat.toFixed(6)).join(";");
+  const destinations = places.map((_, i) => i + 1).join(";");
+  const result = await request("https://routing.openstreetmap.de/routed-foot/table/v1/driving/" + coords +
+    "?sources=0&destinations=" + destinations + "&radiuses=" + points.map(() => 100).join(";"), signal);
+  const row = result?.durations?.[0];
+  if (result?.code !== "Ok" || !Array.isArray(row) || row.length !== places.length) {
+    throw new Error("Couldn’t compare walking times. Choose a destination to try its route.");
+  }
+  return places.flatMap((place, i) => Number.isFinite(row[i]) && row[i] > 0
+    ? [{ ...place, walkingSeconds: row[i] as number }] : [])
+    .sort((a, b) => a.walkingSeconds - b.walkingSeconds);
+}
+
+export const walkingMinutes = (seconds: number) => {
+  const count = Math.max(1, Math.round(seconds / 60));
+  return count + (count === 1 ? " minute" : " minutes");
+};

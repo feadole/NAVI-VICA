@@ -108,6 +108,43 @@ function fixture(t) {
   };
 }
 
+test("home greets a signed-in user once without opening the microphone or duplicating chat", async t => {
+  const {voice, wait, engine, state, spoken} = fixture(t);
+  state.profile.name = "Alex";
+  voice.changeScreen("/home");
+  const close = voice.mountConversation();
+  await wait(800);
+  await wait();
+  assert.equal(spoken.length, 1);
+  assert.match(spoken[0], /Alex.*How can I help/);
+  assert.equal(engine(), undefined);
+  assert.equal(voice.useConversation().thread.length, 1);
+  close();
+  state.profile.voiceReplies = false;
+  const quiet = voice.mountConversation();
+  await wait(800);
+  await wait();
+  assert.equal(spoken.length, 1);
+  quiet();
+});
+
+test("explicit nearby commands preserve the request for location across languages", async t => {
+  const {voice, state, routes, cloud} = fixture(t);
+  voice.changeScreen("/chat");
+  t.after(voice.mountConversation());
+  for (const [language, phrase] of [["en","Find the nearest pharmacy"], ["ru","Найди ближайшую аптеку"],
+    ["es","Farmacia más cercana"], ["fr","PHARMACIE LA PLUS PROCHE"], ["ja","近くの薬局"]]) {
+    state.profile.language = language;
+    await voice.send(phrase);
+    assert.deepEqual(routes.splice(0), ["/navigate"]);
+    assert.equal(directions.takeDestination(), "nearest pharmacy");
+  }
+  state.profile.language = "es";
+  await voice.send("busca una farmacia");
+  assert.equal(directions.takeDestination(), "pharmacy");
+  assert.deepEqual(cloud, []);
+});
+
 test("a requested sign-in handover listens once and keeps answering after pauses", async t => {
   const {voice, wait, engine, spoken, say, routes, cloud} = fixture(t);
   voice.resumeVoiceAfterSignIn();
@@ -205,7 +242,8 @@ test("typed chat operates tools, app screens, personalization and safe navigatio
   voice.changeScreen("/chat");
   t.after(voice.mountConversation());
   for (const [command, page] of [
-    ["hello there, I need help", "/sos"], ["help me read this", "/read"],
+    ["hello there, I need help", "/sos"], ["Detect something", "/detect"],
+    ["Hey VICA, can you find the nearest pharmacy to me?", "/navigate"], ["help me read this", "/read"],
     ["read: Call Mom", "/read"], ["Hey Vica, can you take me to my settings page?", "/settings"],
     ["open NAVI B", "/navi-bi"], ["Connect my drone", "/navi-bi"], ["Live captions and messages", "/communication"],
     ["Set a check-in", "/safety"], ["My medicines", "/meds"],

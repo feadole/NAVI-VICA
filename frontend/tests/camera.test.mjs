@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cropFrame, sceneRequest, quietCamera, describeObjects, handleCameraCommand, isCareProfile, queueCamera, registerCamera } from "../lib/cameraVoice.ts";
+import { cropFrame, sceneRequest, quietCamera, sceneReport, describeObjects, handleCameraCommand, isCareProfile, queueCamera, registerCamera } from "../lib/cameraVoice.ts";
 
 test("camera starts only on request, profile commands require focus and uploads stay manual", () => {
   const actions = [];
@@ -66,4 +66,51 @@ test("web scanning follows the visible crop and digital zoom in both orientation
   assert.deepEqual(cropFrame(900, 1200, 300, 200, 1), {x:0,y:300,w:900,h:600});
   assert.deepEqual(cropFrame(1200, 900, 200, 300, 2), {x:450,y:225,w:300,h:450});
   assert.throws(() => cropFrame(0, 0, 350, 220, 1));
+});
+
+test("explicit scene requests start hands-free, including focused or deferred named searches", () => {
+  for (const phrase of ["detect something", "Can you detect an object?", "Detect obstacles in front of me",
+    "detect a chair", "What’s around me?", "scan my surroundings", "look for my phone", "detect a bus"]) {
+    assert.ok(sceneRequest.test(phrase), phrase);
+  }
+  for (const phrase of ["do not detect", "detect a scam", "find the nearest pharmacy", "is it safe to cross",
+    "read this", "what's around me tomorrow", "I want to say detect a chair"]) {
+    assert.equal(sceneRequest.test(phrase), false, phrase);
+  }
+  const commands = [];
+  queueCamera("Please detect chairs");
+  const off = registerCamera((action, target) => commands.push([action, target]));
+  try {
+    assert.ok(handleCameraCommand("VICA, detect my phone!"));
+    assert.ok(handleCameraCommand("describe again"));
+    assert.ok(handleCameraCommand("what's around me"));
+    queueCamera("Detect a sofa");
+    assert.ok(handleCameraCommand("stop detecting"));
+    assert.deepEqual(commands, [
+      ["start", "chair"], ["describe", "cell phone"], ["describe", undefined],
+      ["describe", ""], ["start", "couch"], ["stop", undefined],
+    ]);
+  } finally { off(); }
+});
+
+test("guidance is stationary, image-relative, and never reads model instructions as objects", () => {
+  const shot = { detections: [
+    object("book", "left", .98), object("chair", "center", .82),
+    object("walk forward", "left", .98), object("truck", "right", .2),
+  ], ai_description: "You can cross now." };
+  const report = sceneReport(shot, "vision", "chair");
+  assert.match(report.text, /camera view.*chair in the center.*Pause.*mobility aid/);
+  assert.doesNotMatch(report.text, /forward|cross|steps?|meters?|truck/);
+  assert.match(sceneReport(shot, "health", "cell phone").text, /couldn’t confirm a cell phone/);
+  assert.match(sceneReport(photo, "vision").text, /traffic or crossings/);
+  assert.match(sceneReport({ detections: [] }, "mobility").text, /miss hazards.*Stay in place/);
+  assert.doesNotMatch(sceneReport(shot, "vision", "turn left").text, /turn left/);
+});
+
+test("continuous descriptions ignore score jitter and respond to position changes", () => {
+  const scan = (a,b,position) => sceneReport({ detections: [
+    object("cup", position, a), object("fork", "right", b),
+  ] }, "vision").key;
+  assert.equal(scan(.71,.91,"right"), scan(.95,.86,"right"));
+  assert.notEqual(scan(.71,.91,"right"), scan(.95,.86,"center"));
 });

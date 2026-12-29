@@ -7,6 +7,7 @@ type Alert = {
   lease: string;
   occurred_at: string;
   channel: "email" | "sms";
+  account_created?: boolean;
   recipient: string;
 };
 type Outcome = "accepted" | "failed" | "skipped" | "unconfigured" | "uncertain" | "retry";
@@ -19,7 +20,13 @@ async function deliver(item: Alert, secret: Secret, send: Send): Promise<Outcome
   const time = new Date(item.occurred_at);
   if (!Number.isFinite(time.getTime()) || !item.recipient) return "skipped";
   const stamp = time.toISOString().slice(0, 16).replace("T", " ");
-  const text = `NAVI-VICA sign-in at ${stamp} UTC. If this wasn't you, secure your account immediately. Never share a sign-in code.`;
+  // An older queue has no account_created field. Keep its original sign-in
+  // content unchanged so any email retry reuses exactly the same payload.
+  const created = item.account_created === true;
+  const subject = created ? "Your NAVI-VICA account is confirmed" : "New sign-in to NAVI-VICA";
+  const text = created
+    ? `NAVI-VICA account confirmed. You signed in for the first time at ${stamp} UTC. If this wasn't you, secure your account. Never share a sign-in code.`
+    : `NAVI-VICA sign-in at ${stamp} UTC. If this wasn't you, secure your account immediately. Never share a sign-in code.`;
   let url: string;
   let headers: Record<string, string>;
   let body: string;
@@ -35,7 +42,7 @@ async function deliver(item: Alert, secret: Secret, send: Send): Promise<Outcome
       "Content-Type": "application/json",
       "Idempotency-Key": "navi-sign-in-" + item.event_id,
     };
-    body = JSON.stringify({ from, to: [item.recipient], subject: "New sign-in to NAVI-VICA", text });
+    body = JSON.stringify({ from, to: [item.recipient], subject, text });
   } else if (item.channel === "sms") {
     const account = secret("TWILIO_ACCOUNT_SID") || "";
     const key = secret("TWILIO_API_KEY_SID") || "";

@@ -1,19 +1,23 @@
+import { classes } from "./sceneLabels.js";
+
 // Only a focused camera can receive controls. Voice never authorizes an upload.
 export type CameraCommand = "start" | "stop" | "in" | "out" | "reset" | "on" | "off" | "toggle" | "describe" | "profiles" | "auto" | "pause" | "repeat" | "read" | "quiet" | CareProfile;
-type Handler = (action: CameraCommand) => void;
+// An empty target requests the whole scene. Omit it to repeat the previous scan.
+type Handler = (action: CameraCommand, target?: string) => void;
 let listener: Handler | undefined;
-let pendingUntil = 0;
+let pending: { until: number; target: string } | undefined;
 
 export function resetCameraCommands() {
-  pendingUntil = 0;
+  pending = undefined;
   const previous = listener;
   listener = undefined;
   previous?.("quiet");
 }
 
-export function queueCamera() {
-  if (listener) listener("start");
-  else pendingUntil = Date.now() + 5000;
+export function queueCamera(raw = "") {
+  const target = cameraTarget(raw);
+  if (listener) listener("start", target);
+  else pending = { until: Date.now() + 5000, target };
 }
 
 export function quietCamera() {
@@ -22,19 +26,41 @@ export function quietCamera() {
 
 export function registerCamera(handler: Handler) {
   listener = handler;
-  const launch = Date.now() < pendingUntil;
-  pendingUntil = 0;
-  if (launch) handler("start");
+  const launch = pending;
+  pending = undefined;
+  if (launch && Date.now() < launch.until) handler("start", launch.target);
   return () => { if (listener === handler) listener = undefined; };
 }
 
-// Only explicit vision requests can start a new camera session.
-export const sceneRequest = /^(?:please )?(?:look around|see for me|describe (?:my surroundings|what you see|(?:this|the) (?:scene|view|room))|what (?:do|can) you see|what(?: is|['’]s) (?:around me|in front of me)|what am i looking at)\??$/i;
+// Restrict hands-free activation to explicit requests. Never treat arbitrary
+// dictated text (such as "detect a scam") as a camera request or object name.
+const aliases = new Map([
+  ["people", "person"], ["bike", "bicycle"], ["sofa", "couch"],
+  ["plant", "potted plant"], ["table", "dining table"], ["phone", "cell phone"],
+  ["mobile phone", "cell phone"], ["television", "tv"], ["fridge", "refrigerator"],
+  ["knives", "knife"], ["buses", "bus"], ["hair dryer", "hair drier"],
+]);
+const targets = new Map<string,string>();
+for (const name of [...classes, ...aliases.keys()]) {
+  const canonical = aliases.get(name) || name;
+  targets.set(name, canonical);
+  if (!name.endsWith("s")) targets.set(name + "s", canonical);
+}
+const general = /look around(?: me)?|see for me|(?:start )?object detection|detect(?: this| that| it)?|(?:scan|describe|detect|check) (?:my |the |this |these |a |an |any )?(?:surroundings?|objects?|obstacles?|hazards?|something|anything|everything|scene|view|room|area|what you see|what(?: is|['’]s) (?:around me|in front of me))|what (?:do|can) you see|what(?: is|['’]s) (?:around me|in front of me)|what am i looking at/;
+export const sceneRequest = new RegExp(
+  "^(?:(?:can|could|would) you )?(?:please )?(?:" + general.source +
+  "|(?:detect|look for|scan for) (?:a |an |the |my |any )?(" + [...targets.keys()].join("|") +
+  "))(?: around me| in front of me| for me)?(?:,? please)?[.!?]*$", "i");
+
+function cameraTarget(raw: string) {
+  const name = raw.toLowerCase().trim().match(sceneRequest)?.[1];
+  return name ? targets.get(name) || "" : "";
+}
 
 const commands: [RegExp, CameraCommand][] = [
   [/^(?:(?:list|show|which|what|what are the) )?(?:care |camera |detect )?(?:profiles|priorities|modes)$/, "profiles"],
   [/^(?:(?:start|open|turn on|enable) (?:the )?(?:camera|magnifier)|(?:camera|magnifier) on|turn (?:the )?camera on)$/, "start"],
-  [/^(?:(?:stop|close|turn off|disable) (?:the )?(?:camera|magnifier)|(?:camera|magnifier) off|turn (?:the )?camera off)$/, "stop"],
+  [/^(?:(?:stop|close|turn off|disable) (?:the )?(?:camera|magnifier|detection|detecting|scanning)|(?:camera|magnifier) off|turn (?:the )?camera off)$/, "stop"],
   [/^(?:zoom in|closer|magnify|increase zoom)$/, "in"],
   [/^(?:zoom out|further away|decrease zoom)$/, "out"],
   [/^(?:reset zoom|zoom reset|normal zoom)$/, "reset"],
@@ -59,9 +85,13 @@ export function handleCameraCommand(raw: string): boolean {
     listener(choice);
     return true;
   }
+  if (text === "all objects" || text === "clear target") {
+    listener("describe", "");
+    return true;
+  }
   const action = commands.find(([pattern]) => pattern.test(text))?.[1];
   if (!action) return false;
-  listener(action);
+  listener(action, sceneRequest.test(text) ? cameraTarget(text) : undefined);
   return true;
 }
 
@@ -86,29 +116,71 @@ const priority = {
   health: /\b(bottle|equipment|medicine|medication|pill|inhaler|thermometer|monitor|crutch|walker|wheelchair|syringe|kit|vial|medical)\b/,
 };
 
-// Only report detected labels and their positions in the image. The optional
-// server's free-form text may contain unsafe movement or distance advice.
-export function describeObjects(scene: { detections: Detection[] } | null, profile: CareProfile) {
-  if (!Array.isArray(scene?.detections)) return "Photo analysis is unavailable. You can still zoom or say read this.";
+// No free-form model responses, instructions, or unknown class names are
+// passed to speech. Some servers also recognize mobility and health labels.
+const labels = new Set([...classes, ...aliases.keys(),
+  "stairs","steps","curb","bag","stool","barrier","wheelchair","door","window","desk",
+  "equipment","medicine","medication","pill","inhaler","thermometer","monitor","crutch","walker","syringe","kit","vial"]);
+const road = /^(?:bus|car|motorcycle|truck|train|bicycle|traffic light|stop sign)$/;
+type Scene = { detections: Detection[] } | null;
+
+function reliable(d: Detection) {
+  return d && typeof d.class_name === "string" && labels.has(d.class_name.toLowerCase())
+    && positions.includes(d.position) && Number.isFinite(d.confidence)
+    && d.confidence >= .5 && d.confidence <= 1;
+}
+
+function objectName(name: string) {
+  const article = /^(scissors|skis|stairs|steps|equipment|broccoli|people)$/.test(name)
+    ? "" : /^[aeiou]/.test(name) ? "an " : "a ";
+  return article + name;
+}
+
+function describeItems(items: Detection[], profile: CareProfile) {
+  if (!items.length) return "I couldn’t identify anything clearly. Hold still or try more light. I can miss hazards.";
+  const names = items.map(d => objectName(d.class_name.toLowerCase()) +
+    (d.position === "center" ? " in the center" : " on the " + d.position));
+  if (profile === "cognitive") return "Possibly " + names.join(". Also, ") + ".";
+  const list = names.length === 1 ? names[0] : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+  return "I think I see " + list +
+    (profile === "health" ? ". Check labels. I can’t identify medicines." : ". I can miss hazards.");
+}
+
+function rankObjects(items: Detection[], profile: CareProfile) {
   const rank = (d: Detection) => profile === "vision"
     ? positions.indexOf(d.position) : Number(!priority[profile].test(d.class_name.toLowerCase()));
   const limit = profile === "vision" ? 6 : profile === "cognitive" ? 2 : 4;
-  const items = scene.detections.filter(d => d && typeof d.class_name === "string" &&
-    /^[a-z][a-z0-9 -]{0,44}$/i.test(d.class_name) && positions.includes(d.position) &&
-    Number.isFinite(d.confidence) && d.confidence >= .5 && d.confidence <= 1)
-    .sort((a, b) => rank(a) - rank(b) || b.confidence - a.confidence)
-    .slice(0, limit);
-  if (!items.length) return "I couldn’t identify anything clearly. Hold still or try more light. I can miss hazards.";
-  const labels = items.map(d => {
-    const name = d.class_name.toLowerCase();
-    const article = /^(scissors|skis|stairs|steps|equipment|broccoli)$/.test(name)
-      ? "" : /^[aeiou]/.test(name) ? "an " : "a ";
-    return article + name + (d.position === "center" ? " in the center" : " on the " + d.position);
-  });
-  if (profile === "cognitive") return "Possibly " + labels.join(". Also, ") + ".";
-  const list = labels.length === 1 ? labels[0] : labels.slice(0, -1).join(", ") + " and " + labels.at(-1);
-  return "I think I see " + list +
-    (profile === "health" ? ". Check labels. I can’t identify medicines." : ". I can miss hazards.");
+  return items.sort((a, b) => rank(a) - rank(b) || b.confidence - a.confidence).slice(0, limit);
+}
+
+const unavailable = "Photo analysis is unavailable. You can still zoom or say read this.";
+
+export function describeObjects(scene: Scene, profile: CareProfile) {
+  if (!Array.isArray(scene?.detections)) return unavailable;
+  return describeItems(rankObjects(scene.detections.filter(reliable), profile), profile);
+}
+
+// Always orient the user to the camera image. Even two matching frames
+// cannot establish distance, a clear path, right of way, or travel direction.
+export function sceneReport(scene: Scene, profile: CareProfile, target = "") {
+  if (!Array.isArray(scene?.detections)) return { key: "unavailable", text: unavailable };
+  const all = scene.detections.filter(reliable);
+  const roadObject = all.find(d => road.test(d.class_name));
+  const centered = all.find(d => d.position === "center" && priority.mobility.test(d.class_name));
+  const targetName = classes.includes(target) ? target : "";
+  const matches = targetName ? all.filter(d => d.class_name === targetName) : [];
+  const ranked = rankObjects(all, profile);
+  const focus = [matches[0], roadObject, centered, ...matches.slice(1)].filter((d): d is Detection => !!d);
+  const items = [...new Set([...focus, ...ranked])].slice(0, profile === "cognitive" ? 2 : 4);
+  // A confidence change or order change alone should never restart speech.
+  const key = [profile, targetName, ...items.map(d => d.class_name + "/" + d.position).sort()].join("|");
+  const missing = targetName && !matches.length ? "I couldn’t confirm " + objectName(targetName) + ". " : "";
+  const observation = items.length ? "In the camera view, " + describeItems(items, profile).replace(/^Possibly/, "possibly")
+    : missing ? "I can miss hazards." : describeItems([], profile);
+  const advice = roadObject ? "Stay still. I can’t judge traffic or crossings. Ask for help if unsure."
+    : centered ? "Pause. Check ahead with your mobility aid or ask for help before moving."
+    : "Stay in place. Pan slowly and hold the camera steady.";
+  return { key, text: missing + observation + " " + advice };
 }
 
 // Match the centered, cover-fit preview, including the current digital zoom.

@@ -59,7 +59,7 @@ const warning = {
   off: "You seem off the route. Check your position or choose Replan.",
   uncertain: "I can’t tell which part of the route you’re on. Check your location or choose Replan.",
 };
-type Session = { active: boolean; message: string; progress?: Progress };
+type Session = { active: boolean; message: string; progress?: Progress; finished?: boolean };
 
 export function useWalkingGuide() {
   const [session, setSession] = useState<Session>();
@@ -92,7 +92,7 @@ export function useWalkingGuide() {
     return () => { sub.remove(); pause(false); };
   }, [pause]));
 
-  function start(walk: Walk) {
+  function start(walk: Walk, destination?: string, endGap?: string) {
     if (release.current) return;
     const match = makeTracker(walk);
     let watching: Location.LocationSubscription | undefined;
@@ -115,7 +115,7 @@ export function useWalkingGuide() {
     function finish(message: string, arrived = false) {
       if (!current()) return;
       clear();
-      setSession({ active: false, message });
+      setSession({ active: false, message, finished: arrived });
       signalDisplay(arrived?"arrive":"pause");
       vibrate(arrived ? "arrival" : "warning");
       announce(message);
@@ -151,7 +151,8 @@ export function useWalkingGuide() {
       const p = result.progress;
       const message = cue(walk, p);
       if (p.nearEnd) {
-        finish(message + " Guidance stopped.", true);
+        const arrival = destination ? "Near the end of the route to " + destination + ". Check your surroundings and the entrance." : message;
+        finish(arrival + (endGap ? " " + endGap : "") + " Guidance stopped.", true);
         return;
       }
       // Speak each approach once, even when GPS fluctuates near the threshold.

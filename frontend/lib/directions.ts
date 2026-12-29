@@ -14,8 +14,23 @@ export function requestedTransit(raw: string): string | null {
 }
 
 
-// A category needs a place picker. Never choose a particular business on the
-// user's behalf. An address or a named place can go straight to route review.
+// Ask for a one-time position only for an explicit nearby search. A plain
+// category, named business or search near a different address stays manual.
+export function wantsNearestPharmacy(raw: string): boolean {
+  const request = raw.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, "").replace(/,? please$/i, "")
+    .replace(/^(?:(?:hey )?vi[ck]a[,!]? |(?:please|can you|could you) )+/i, "");
+  const destination = (requestedDestination(request) ?? request).replace(/^(?:a |the )/i, "");
+  const match = destination.match(/^(?:(nearest|closest|nearby) )?(?:pharmac(?:y|ies)|chemist|drug ?store)(?: (.+))?$/i);
+  if (!match) return false;
+  const hint = match[2];
+  if (!hint) return !!match[1];
+  if (/^(?:nearby|near me|around me|close to me|(?:near|closest to) my (?:current )?location|within walking distance)$/i.test(hint)) return true;
+  if (match[1] && /^(?:to|from) (?:me|here|my (?:current )?location)$/i.test(hint)) return true;
+  return /^(?:(?:within|about|a|an) )?(?:a )?(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty)[ -]min(?:ute)?s?[’']?(?: walk| walking| on foot)?(?: away)?(?: (?:from|of) (?:me|here))?$/i.test(hint);
+}
+
+// General categories use a place picker. An explicit nearest-pharmacy
+// request can preview a route, but never starts live tracking by itself.
 export function isPlaceSearch(destination: string) {
   const text = destination.trim().replace(/[.?!]+$/, "");
   return /\b(near me|nearby|nearest|closest)\b/i.test(text) ||

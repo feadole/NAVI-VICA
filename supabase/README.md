@@ -1,13 +1,17 @@
-# Sign-in alerts
+# Account confirmations and sign-in alerts
 
-NAVI-VICA can send a short security notice with the UTC sign-in time after Supabase creates a session. Email uses Resend and SMS uses Twilio. This is separate from authentication codes. A signed-in client cannot trigger delivery by posting a message or recipient. Local device profiles, passkeys stored locally and token refreshes do not create Supabase sessions.
+Supabase Auth verifies a new email address with a link, a phone number with a code, or a Google account through OAuth. Those provider messages are separate from NAVI-VICA security notices. Use verified sender accounts and test Supabase Auth delivery independently.
+
+After verification, the first session for a new account triggers **one message confirming both the account and the first sign-in**. Each later sign-in triggers a regular security alert with the UTC time. Resend handles email and Twilio handles SMS. Opening the registration form or entering a contact address alone never causes this worker to send anything. If verification finishes without a session, the confirmation waits for the first successful sign-in.
+
+The session trigger reads verified contacts from Auth. A signed-in client cannot trigger delivery by posting a message or recipient. Local device profiles, passkeys stored locally and token refreshes do not create Supabase sessions.
 
 **Activation requires your Supabase project, verified senders and the scheduled worker below.** The Vercel web build alone cannot send these messages. Delivery is best effort. A sign-in can succeed even when a provider fails.
 
 ## Configure a test project first
 
 1. Configure [connected sign-in](../frontend/docs/sign-in.md). Require actual email and phone confirmation. Disable automatic confirmation. Only enable OAuth providers that verify email addresses. Follow local SMS consent and sender registration rules. Document the sender and possible carrier costs before enabling SMS alerts.
-2. Confirm that the project administrator has trigger permission on `auth.sessions` and can read the referenced columns on `auth.users` and `auth.amr_claims`. Use a project restricted to NAVI-VICA, because the trigger observes every new session in that project. Keep `navi_private` out of the Data API's exposed schemas. Keep `public` exposed for the two service-only RPCs.
+2. Confirm that the project administrator has trigger permission on `auth.sessions` and `auth.users` and can read the referenced columns on `auth.users` and `auth.amr_claims`. Use a project restricted to NAVI-VICA, because the trigger observes every new session in that project. Keep `navi_private` out of the Data API's exposed schemas. Keep `public` exposed for the two service-only RPCs.
 3. Set the following **Edge Function secrets** in the Supabase dashboard. Keep every value out of the app, Vercel client variables, SQL history and version control.
 
 | Secret | Value |
@@ -22,7 +26,7 @@ NAVI-VICA can send a short security notice with the UTC sign-in time after Supab
 The hosted runtime supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` or a default key in `SUPABASE_SECRET_KEYS`. The latter keys have elevated privileges. Use them only on the server. An unconfigured provider leaves a matching alert marked `unconfigured`.
 
 4. Enable Supabase Vault, Cron and `pg_net`. In the Vault dashboard, save the same worker token under the name `navi_alert_worker_token`. Restrict access to Vault, Cron, request logs and `pg_net` records to trusted database administrators.
-5. Apply [the migration](migrations/20261228000100_sign_in_alerts.sql) through your project's migration process or run the entire SQL file once in the SQL editor. It queues alerts on new Auth session inserts and does not backfill sessions. Test on a staging project whenever the Auth schema changes.
+5. Apply [the session queue migration](migrations/20261228000100_sign_in_alerts.sql), then [the account confirmation migration](migrations/20261228000200_account_confirmations.sql). Apply each once. If the queue is already running, deploy the updated worker from step 6 before applying the second migration. It can read both queue versions. Existing accounts keep ordinary sign-in notices. The migration sends no backfill and only accounts created after it runs qualify for the first-session confirmation. Test on a staging project whenever the Auth schema changes.
 6. From the repository root, deploy the worker with the Supabase CLI. Replace `PROJECT_REF` with that project's reference. The function itself validates the dedicated token using a constant-time comparison. The gateway's user JWT check is disabled because this is a server job.
 
 ```sh
@@ -47,17 +51,18 @@ $job$);
 
 ## Verify delivery and privacy
 
-Sign in with a consenting test account for each enabled method. Expect one alert per new session, including sign-up verification if it starts a session. The job claims up to ten events per minute. A missing token must return HTTP 401. A completed batch returns HTTP 204 even when the provider rejected an individual message. HTTP 503 indicates a worker or queue error. Review the counts as project administrator.
+Create a consenting test account for each enabled method. Verify that only the Auth verification message can arrive before confirmation. Complete verification and check for one account confirmation after the first session. Sign out and sign back in to check the ordinary security notice. Refresh an existing session and confirm that no new message is sent. The job claims up to ten events per minute. A missing token must return HTTP 401. A completed batch returns HTTP 204 even when the provider rejected an individual message. HTTP 503 indicates a worker or queue error. Review the counts as project administrator.
 
 ```sql
-select status, channel, count(*) from navi_private.sign_in_alerts group by status, channel;
+select status, channel, account_created, count(*)
+from navi_private.sign_in_alerts group by status, channel, account_created;
 ```
 
 - `accepted` means the provider accepted the request. Actual inbox or handset delivery must be checked separately. Do not log request headers, payloads, recipient details or provider responses.
 - Only a confirmed channel is eligible. The worker rechecks its confirmation timestamp and drops stale or deleted contacts. The app uses separate email and phone sign-ins. With both channels verified on one account, an OTP authentication record selects SMS and other methods select email. Supabase may report a magic link as OTP or remove the method record on sign-out. Exact channel selection is ambiguous in these cases. Avoid linking both channels to one account if exact routing is required.
-- The queue stores IDs, channel, verification timestamps and dispatch state, with no passwords, addresses or phone numbers. Provider requests contain the recipient and a short fixed security notice. Configure appropriate retention policies with the providers.
+- The queue stores IDs, event type, channel, verification timestamps and dispatch state, with no passwords, addresses or phone numbers. Provider requests contain the recipient and a short fixed security notice. Configure appropriate retention policies with the providers.
 - Duplicate claims are prevented with a unique session ID, row locks and a per-attempt lease. The worker retries rate limits and transient email errors at most twice. Email retries share an idempotency key. A crash or uncertain SMS response can leave the outcome `uncertain` to avoid duplicate SMS charges. No delivery is guaranteed. Monitor expired, skipped, failed, uncertain and unconfigured counts, worker availability, database warnings and spending limits.
-- Pending events expire after 20 minutes. The active job deletes queue entries older than 24 hours. If disabling alerts, also stop queueing and arrange cleanup. Unschedule with `select cron.unschedule('navi-sign-in-alerts');`, drop only the `navi_queue_sign_in_alert` trigger on `auth.sessions`, revoke the worker token and remove the Edge Function once operations finish.
+- Pending events expire after 20 minutes. The active job deletes queue entries older than 24 hours. An additional private table stores only an account ID until its first verified session or account deletion. If disabling alerts, also stop queueing and arrange cleanup. Unschedule with `select cron.unschedule('navi-sign-in-alerts');`, drop the `navi_queue_sign_in_alert` trigger on `auth.sessions` and the `navi_remember_new_account` trigger on `auth.users`, revoke the worker token and remove the Edge Function once operations finish.
 
 ## Run offline checks
 

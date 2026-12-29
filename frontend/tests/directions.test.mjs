@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  directionsBetween, mapLink, queueDestination, requestedDestination,
+  directionsBetween, mapLink, queueDestination, requestedDestination, wantsNearestPharmacy,
   takeDestination, prepareWalk, takeWalkRequest, requestedTransit, takeNavigationRequest,
 } from "../lib/directions.ts";
 
@@ -80,4 +80,18 @@ test("everyday walking requests preserve the actual place and leave other comman
   assert.equal(requestedDestination("Let's go together"), "");
   assert.equal(requestedDestination("Stop guidance"), null);
   assert.equal(requestedDestination("How far to the next turn?"), null);
+});
+
+test("only explicit nearby pharmacy requests use an immediate location lookup", () => {
+  for (const command of [
+    "Find the nearest pharmacy to me.", "Pharmacy near me", "Take me to the closest pharmacy",
+    "Find a pharmacy within five minutes", "Hey VICA, can you find a pharmacy a 5-minute walk away?",
+    "Nearest chemist", "Find nearby pharmacies", "Please find the nearest drugstore, please.",
+    "Where is the closest pharmacy to my current location?",
+  ]) assert.equal(wantsNearestPharmacy(command), true, command);
+  for (const command of [
+    "Find a pharmacy", "Find the nearest hospital", "What did I ask about the nearest pharmacy?",
+    "Don’t find a pharmacy near me", "Nearest pharmacy to Union Square", "Nearest pharmacy in Madrid",
+    "Take me to the Pharmacy Museum", "Open Google Maps", "Find a pharmacy in five minutes",
+  ]) assert.equal(wantsNearestPharmacy(command), false, command);
 });
